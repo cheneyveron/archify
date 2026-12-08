@@ -10,7 +10,8 @@
   "layout": { "mode": "auto" },
   "components": [
     { "id": "web", "entity": "web-client", "type": "frontend", "label": "Web 客户端", "sublabel": "React SPA" },
-    { "id": "gateway", "entity": "gateway", "type": "backend", "label": "API 网关", "sublabel": "HTTPS + WebSocket", "body": "docs/gateway.md" },
+    { "id": "gateway", "entity": "gateway", "type": "backend", "label": "API 网关", "sublabel": "HTTPS + WebSocket", "body": "docs/gateway.md",
+      "sources": [{ "path": "archify/examples/atlas/implementation/docs/gateway.md", "line": 1, "end_line": 3, "label": "网关说明" }] },
     {
       "id": "chat",
       "entity": "chat-service",
@@ -25,13 +26,17 @@
     },
     { "id": "store", "entity": "message-store", "type": "database", "label": "PostgreSQL", "sublabel": "messages", "explanation": "单主库 + 一个只读副本；按会话 id 分区。" },
     { "id": "bus", "entity": "event-bus", "type": "messagebus", "label": "事件总线", "sublabel": "message.created" },
-    { "id": "notifier", "entity": "notifier", "type": "backend", "label": "通知服务", "sublabel": "push + email" }
+    { "id": "notifier", "entity": "notifier", "type": "backend", "label": "通知服务", "sublabel": "push + email" },
+    { "id": "poller", "type": "backend", "label": "长轮询接口", "sublabel": "/poll", "status": "retired", "since": "2026-06",
+      "explanation": "早期版本用 HTTP 长轮询取消息，已被网关的 WebSocket 取代；保留在图上是为了解释旧客户端日志里的 /poll 请求。" }
   ],
   "connections": [
     { "id": "web-gateway", "from": "web", "to": "gateway", "label": "WebSocket", "explanation": "每个已登录标签页一条长连接；网关每 25 秒发心跳，客户端指数退避重连。" },
-    { "id": "gateway-chat", "from": "gateway", "to": "chat", "label": "gRPC", "body": "docs/gateway-chat.md" },
+    { "id": "gateway-chat", "from": "gateway", "to": "chat", "label": "gRPC", "body": "docs/gateway-chat.md",
+      "sources": [{ "path": "archify/examples/atlas/implementation/docs/gateway-chat.md", "line": 3 }] },
     { "id": "chat-store", "from": "chat", "to": "store", "label": "SQL" },
     { "id": "chat-bus", "from": "chat", "to": "bus", "label": "publish", "variant": "dashed" },
-    { "id": "bus-notifier", "from": "bus", "to": "notifier", "label": "consume", "variant": "dashed" }
+    { "id": "bus-notifier", "from": "bus", "to": "notifier", "label": "consume", "variant": "dashed" },
+    { "id": "web-poller", "from": "web", "to": "poller", "label": "HTTP 轮询", "status": "retired", "since": "2026-06" }
   ]
 }

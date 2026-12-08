@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "kind": "atlas-lock",
+  "references": [
+    {"diagram":"impl-services","owner":"component:gateway","repo":"archify","path":"archify/examples/atlas/implementation/docs/gateway.md","line":1,"end_line":3,"sha256":"113bb1dc8fd6499195349dbd7bf1e32592e4e8250ce2362e9809bc38131507ea","head":"cf8991c601c0934de26934465a08e01376ad323d"},
+    {"diagram":"impl-services","owner":"connection:gateway-chat","repo":"archify","path":"archify/examples/atlas/implementation/docs/gateway-chat.md","line":3,"sha256":"74a89d39dc0c9c34b901c3bbb3915d3bc006490a6bd0b1f3cf269aee5a763f24","head":"cf8991c601c0934de26934465a08e01376ad323d"}
+  ]
+}

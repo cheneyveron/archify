@@ -7,6 +7,15 @@
     "subtitle": "设计、实现、部署三个侧面",
     "locale": "zh-CN"
   },
+  "repositories": {
+    "archify": {
+      "path": "../../..",
+      "label": "archify",
+      "url": "https://github.com/cheneyveron/archify",
+      "link_template": "https://github.com/cheneyveron/archify/blob/{revision}/{path}#L{line}-L{end_line}"
+    }
+  },
+  "default_repo": "archify",
   "facets": [
     {
       "id": "design",
