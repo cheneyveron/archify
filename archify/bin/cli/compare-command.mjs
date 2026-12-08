@@ -460,10 +460,11 @@ function commitComparePair({
   }
 }
 
-function renderValidatedArchitecture(inputPath, outputPath, quality, repoRoot, captureStagingFile) {
+function renderValidatedArchitecture(inputPath, outputPath, quality, repoRoot, captureStagingFile, documentBase) {
   const render = runNode([rendererPath('architecture'), inputPath, outputPath], {
     stdio: 'pipe',
-    env: rendererEnv(quality, repoRoot, true),
+    // Fork (atlas): staged snapshots resolve reader `body` paths against the authored JSON directory.
+    env: { ...rendererEnv(quality, repoRoot, true), ...(documentBase ? { ARCHIFY_DOCUMENT_BASE: documentBase } : {}) },
   });
   if (render.status !== 0) {
     const failure = rendererFailure(render);
@@ -909,7 +910,7 @@ async function commandCompare(args) {
       { side: 'head', input: headPath, frozenInput: rawHeadInput, candidate: rawHeadCandidate },
     ]) {
       try {
-        renderValidatedArchitecture(frozenInput, candidate, qualityArgs.quality, repoArgs.repoRoot, captureCompareStagingFile);
+        renderValidatedArchitecture(frozenInput, candidate, qualityArgs.quality, repoArgs.repoRoot, captureCompareStagingFile, path.dirname(path.resolve(input)));
       } catch (error) {
         // The frozen snapshot has the same pointers as the authored input.
         // Preserve the entire array so repair links still reach the primary diagnostic.
@@ -948,6 +949,7 @@ async function commandCompare(args) {
       qualityArgs.quality,
       repoArgs.repoRoot,
       captureCompareStagingFile,
+      path.dirname(path.resolve(basePath)),
     );
     headResult = renderValidatedArchitecture(
       canonicalHeadInput,
@@ -955,6 +957,7 @@ async function commandCompare(args) {
       qualityArgs.quality,
       repoArgs.repoRoot,
       captureCompareStagingFile,
+      path.dirname(path.resolve(headPath)),
     );
 
     const semanticHash = (diagram) => createHash('sha256').update(canonicalArchitectureJson(diagram)).digest('hex');
