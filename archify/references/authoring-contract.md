@@ -773,6 +773,82 @@ diagram, `index.html` and `atlas-report.json`. Errors: invalid manifest,
 `atlas/isolated-entity`, `atlas/drilldown-outside-atlas`. Nodes with neither
 `body` nor `explanation` are counted as `info`.
 
+## Atlas sources, lock and status (fork)
+
+Fork-only. Full contract: [atlas-design](../../docs/fork/atlas-design.md#atlas-阶段三活文档多仓库源码过期检测状态).
+
+**Repositories.** A manifest may declare `repositories` (id → `{ path, label?,
+url?, link_template?, link_mode?, revision? }`) and `default_repo`. `path` is
+the local checkout, relative to the manifest (`../../nest-web`) or absolute;
+`--repo <id>=<path>` overrides it for one run (worktrees). Declaring
+`repositories` moves source checking into `archify atlas`:
+
+- A source names its repository with `sources[].repo`; otherwise the diagram's
+  `meta.repo`, then a `meta.repository.url` equal to a declared `url`, then
+  `default_repo` (or the only repository) applies.
+- References are checked against the **working tree** (exists, path stays in
+  the repository, `line`/`end_line` within the file); no commit SHA is needed,
+  so a change can update code and atlas in the same commit. A repository with
+  `revision` is checked at that commit instead.
+- A repository missing on this machine turns its references into one
+  `atlas/repo-unavailable` warning (failure only with `--strict`); the rest of
+  the atlas still builds.
+- Diagrams keep `meta.repository` only if they must also render standalone; in
+  an atlas its `revision` is ignored. `repo` and `meta.repo` are ignored outside
+  an atlas.
+- `link_template` makes Passport sources clickable:
+  `https://git.example.com/org/repo/src/commit/{revision}/{path}#L{line}-L{end_line}`
+  (`{revision}` = checked commit, `{end_line}` defaults to `line`; the fragment
+  is dropped for references without lines). Without a template, GitHub/Gitee/
+  GitLab HTTPS URLs use the upstream link rules; `link_mode: "local-only"`
+  disables links.
+
+**Lock and staleness.** `archify atlas pin <manifest>` writes
+`<name>.atlas.lock.json` beside the manifest: one sorted line per reference
+with the SHA-256 of the cited lines (whole file without `line`) and the HEAD at
+pin time. Commit it. `atlas validate/build` then warn (`--strict` fails):
+
+- `atlas/source-stale` with `state: "drift"` — the same lines now sit elsewhere
+  ("drifted to L8-L13"); `archify atlas pin <manifest> --fix-drift` rewrites
+  `line`/`end_line` in the diagram JSON (minimal diff) and the lock.
+- `atlas/source-stale` with `state: "changed"` — the cited code changed. Reread
+  it, update the node/connection text (the warning lists its body files), then
+  confirm with `archify atlas pin <manifest> --only <diagram>/<id>`.
+- `atlas/source-unpinned` — a reference added after the last pin.
+
+Plain `pin` accepts changed content but never pins drifted references;
+`--fix-drift` never accepts changed content. Without a lock, validation adds
+only the info `atlas/lock-missing`.
+
+**Finding what to update.** After editing code, run
+`archify atlas affected <manifest> --since <base>` (or `--files a b`,
+`--files-from -`, paths absolute, cwd-relative or `<repo>:<path>`). It lists
+every component and connection citing those files, with the diagram JSON, the
+matching sources and the Markdown bodies to revise.
+
+**Status.** Components and connections accept `status: "live" | "retired" |
+"planned"` (default live) and `since` (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`).
+Retired elements render dashed and faded, planned ones dotted and lighter, with
+a status legend under the diagram and a Passport tag ("Retired · since
+2026-06"). Works in standalone renders too; diagrams without these fields are
+unchanged.
+
+```json
+{
+  "repositories": {
+    "nest": { "path": "..", "url": "https://git.best.pm/nest/nest",
+              "link_template": "https://git.best.pm/nest/nest/src/branch/main/{path}#L{line}-L{end_line}" },
+    "nest-web": { "path": "../../nest-web" }
+  },
+  "default_repo": "nest"
+}
+```
+
+```json
+{ "id": "poller", "type": "backend", "label": "Long-poll API", "status": "retired", "since": "2026-06",
+  "sources": [{ "repo": "nest-web", "path": "src/legacy/poll.ts", "line": 10, "end_line": 42 }] }
+```
+
 ## Hand-placed fallback
 
 Use only when no renderer can run. Start from `assets/template.html`, keep semantic CSS classes, preserve the inline SVG/accessibility structure, and run the delivery visual checklist. Never introduce inline literal colors that break dark/light parity.

@@ -1,6 +1,7 @@
 # Atlas 阶段一：节点与连线的阅读文档
 
-> 阶段二（侧面、跨图身份、atlas 清单）见本文后半部分「Atlas 阶段二」。
+> 阶段二（侧面、跨图身份、atlas 清单）见本文后半部分「Atlas 阶段二」；
+> 阶段三（多仓库源码引用、按工作区核对、锁文件与过期检测、源码链接模板、状态标记）见「Atlas 阶段三」。
 
 本文件属于 fork（cheneyveron/archify，分支 `atlas`），上游 tt-a1i/archify 没有这些能力。
 目标：让架构图成为文档的骨架和入口，正文按节点/连线切成独立 markdown 小文件，生成时内嵌进页面，
@@ -374,3 +375,214 @@ atlas 脚本额外依赖的上游接口：`Archify.focus.active()/relationship()
 - 阶段一遗留的「回执不绑定 md」同样适用于 atlas：md 改了旧回执不会失效；atlas build 每次都重新 finalize，所以 atlas 产物本身总是最新的。
   另外 delivery 回执也不绑定 atlas 上下文（别的图改了 entity/relations 不会让这张图的回执失效）。
 - 孤儿正文扫描在清单目录树内最多 5 万个条目，清单放在大仓库根目录时会截断并警告。
+
+---
+
+# Atlas 阶段三：活文档（多仓库源码、过期检测、状态）
+
+目标：图集是一个多仓库项目的"活文档"——agent 改代码前读图集，改完代码同步改图集。为此源码引用要
+(1) 能跨仓库，(2) 在"图集和代码同一个提交里改"时也能核对，(3) 代码后来变了能提醒哪些节点可能过期。
+
+## 15. 清单字段（`atlas.schema.json`，全部可选）
+
+```json
+{
+  "repositories": {
+    "nest":     { "path": "..", "url": "https://git.best.pm/nest/nest",
+                  "link_template": "https://git.best.pm/nest/nest/src/commit/{revision}/{path}#L{line}-L{end_line}" },
+    "nest-web": { "path": "../../nest-web",
+                  "link_template": "https://git.best.pm/nest/nest-web/src/branch/main/{path}#L{line}-L{end_line}" },
+    "nest-apple": { "path": "../../nest-apple", "link_mode": "local-only" }
+  },
+  "default_repo": "nest"
+}
+```
+
+| 字段 | 约定 |
+| --- | --- |
+| `repositories` | id（`^[A-Za-z][A-Za-z0-9_.-]*$`）→ 仓库。**声明了它，图集就切换到"图集管理的源码核对"**；不声明则一切照旧（见 §18）。最多 32 个 |
+| `repositories.<id>.path` | 必填。本机检出目录：相对**清单所在目录**（可以用 `..` 走出去，兄弟仓库就是 `../../nest-web`）或绝对路径。可以是 Git 仓库里的子目录，此时 `sources[].path` 相对这个子目录 |
+| `.label` | 页面上显示的仓库名，默认 id |
+| `.url` | 远端地址，显示与身份用；不和本地 origin 比对（不像单图的 `meta.repository`）。github.com / gitee.com / gitlab.com 的 HTTPS 地址在没有 `link_template` 时用上游的链接规则生成链接 |
+| `.link_template` | `https://…` 链接模板，占位符 `{path}`（逐段 URL 编码）、`{revision}`（核对用的提交：工作区模式是 HEAD，revision 模式是该 revision）、`{line}`、`{end_line}`（缺省等于 `line`）。引用没有行号时，含 `{line}`/`{end_line}` 的 `#…` 片段整段去掉。只接受 https、不带用户名密码的结果，否则不出链接 |
+| `.link_mode` | `local-only` 关闭该仓库的链接 |
+| `.revision` | 40 位 SHA。写了就按这个提交核对该仓库（显式 revision 模式），否则按工作区 |
+| `default_repo` | 没写 `repo` 的引用的默认仓库；只声明了一个仓库时可省略 |
+
+图里：
+
+| 字段 | 位置 | 约定 |
+| --- | --- | --- |
+| `repo` | `components[].sources[]`、`connections[].sources[]` | 仓库 id。只有 atlas 用；单图核对忽略它 |
+| `meta.repo` | architecture `meta` | 本图引用的默认仓库 id。只有 atlas 用 |
+| `status` | `components[]`、`connections[]` | `live`（默认）/ `retired` / `planned` |
+| `since` | 同上 | `YYYY`、`YYYY-MM` 或 `YYYY-MM-DD` |
+
+引用归属哪个仓库，按顺序取第一个：`sources[].repo` → 图的 `meta.repo` → 图的 `meta.repository.url` 与某个
+`repositories[].url` 指向同一仓库（便于旧图迁移）→ 清单 `default_repo` → 唯一的仓库。都没有 → `atlas/source-repo-required`。
+
+## 16. 核对（工作区模式）
+
+声明了 `repositories` 的图集，`atlas validate/build` 在 atlas 进程里一次性核对所有图的所有引用，
+**不再**走单图的 `meta.repository` + `--repo-root` + revision 路径；结果（每张图一份 evidence 负载，形状同上游）
+经 atlas 上下文文件交给渲染器，渲染器拿到就不再调用 `verifyRepositoryEvidence`。
+
+- 工作区模式：读工作区文件。要求：路径是仓库相对 POSIX 路径（无 `..`、不进 `.git`、realpath 不越出仓库根），
+  文件或目录存在，`line ≤ end_line ≤ 文件行数`，目录不能带行号。**不要求提交**：图集和代码在同一个提交里改、
+  文件还没提交都可以核对。
+- revision 模式（仓库写了 `revision`）：同样的检查改为读该提交里的 blob/tree（`git cat-file` / `git show`，不读工作区）。
+- 每个仓库记录 HEAD 和是否有未提交改动（`git status --porcelain`，限定在该路径下），进报告 `stats.sources.repositories`
+  和页面卡片的仓库标签（`nest @ 585b9d4-dirty`）。
+- **缺仓库降级**：某仓库路径在本机不存在（或 revision 不可用）→ 它的引用全部"未核对"，每个仓库一条
+  `atlas/repo-unavailable` 警告（含引用数、涉及的图）；`--strict` 下失败。未核对的引用不进页面的"已核对源码"。
+  其它仓库照常核对、照常构建。
+- `--repo <id>=<path>`（可重复）覆盖清单里的路径，用于 worktree 等兄弟目录位置变了的场景；未声明的 id 是错误。
+- 错误码：`atlas/source-missing`、`atlas/source-line-out-of-range`、`atlas/source-line-invalid`（end_line 无 line / end<line）、
+  `atlas/source-directory-line`、`atlas/source-path-invalid`（含 symlink 越界）、`atlas/source-unreadable`、
+  `atlas/source-repo-unknown`、`atlas/source-repo-required`、`atlas/repo-revision-unavailable`、`atlas/repo-override-unknown`。
+  `subject` 带 `diagram`、`input`、`path`（`/components/<i>/sources/<j>`）、`nodeId` 或 `relationshipId`。
+- build 有任何错误时不生成页面（与阶段二一致）。
+
+页面里的 evidence 负载：`{ schemaVersion: 1, verified: true, mode: "atlas", repository: {url, revision, shortRevision, label, href?},
+repositories: { <id>: { label, mode, revision, dirty? } }, referenceCount, nodes, relationships? }`。
+`repository` 是本图的默认仓库（取不到就是第一个被引用的仓库），供上游卡片的仓库标签和 delivery 回执使用
+（回执里 `evidence.repository` = 该仓库 url，没有 url 时是 `atlas-repository:<id>`；`revision` = HEAD）。
+**图集声明了多个仓库时**，非默认仓库的引用在卡片里显示为 `nest-web:src/api.ts`（`path` 带前缀，`repoPath` 是原路径，`repo` 是 id），
+因为上游卡片只有一个仓库标签。
+
+## 17. 锁文件与过期检测
+
+`<name>.atlas.lock.json` 放在 `<name>.atlas.json` 旁边，应提交进 git：
+
+```json
+{
+  "schema_version": 1,
+  "kind": "atlas-lock",
+  "references": [
+    {"diagram":"impl-services","owner":"component:chat","repo":"nest","path":"server/chat.go","line":6,"end_line":11,"sha256":"e0f0…","head":"585b9d4…"},
+    {"diagram":"impl-services","owner":"connection:web-chat","repo":"nest-web","path":"src/api.ts","line":2,"sha256":"cab6…","head":"cc5c966…","dirty":true}
+  ]
+}
+```
+
+- 一条引用一行（单行 JSON），按 diagram → owner → repo → path → line → end_line 排序，diff 友好。
+- 身份 = `(diagram, owner, repo, path, line, end_line)`；`owner` 是 `component:<id>` 或 `connection:<id>`（无 id 的连线 `connection:#<序号>`）。
+  同一身份重复引用只记一次。
+- `sha256`：被引行段（按 `\r\n|\n|\r` 切行、`\n` 连接）的 SHA-256；没有行号的文件引用是整文件；目录引用不进锁。
+- `head`：写入这条时仓库的 HEAD（非 Git 目录则省略）；`dirty: true`：写入时这个文件本身有未提交改动（内容还没进任何提交）。
+- **没变的条目原样保留**（连 `head` 都不改），所以一次 pin 只 diff 真正移动/变化/新增/删除的引用。
+
+`atlas validate/build` 对比工作区与锁（只在声明了 `repositories` 时；锁不存在 → info `atlas/lock-missing`，不算错）：
+
+| 状态 | 判定 | 诊断（警告，`--strict` 失败） |
+| --- | --- | --- |
+| unchanged | 当前行段哈希 = 锁 | — |
+| drift | 不等，但同样行数的窗口在文件别处哈希相等（取离原位置最近的，报告候选数）；窗口内容去空白后少于 8 个字符不算（避免 `}` 之类的误配） | `atlas/source-stale`，`evidence.state: "drift"`，`drift: {line, end_line, candidates}`，"drifted to L8-L13" |
+| changed | 找不到 / 整文件引用内容变了 | `atlas/source-stale`，`state: "changed"`，"content changed since it was pinned at abc1234"，fix 里列出该节点的正文 md |
+| unpinned | 锁里没有这条（有锁时新加的引用） | `atlas/source-unpinned` |
+| obsolete | 锁里有、当前没有任何引用（仓库可用时） | info `atlas/lock-obsolete` |
+| unchecked | 仓库不可用 | 不判定，条目保留 |
+
+行号已越界（`atlas/source-line-out-of-range`）的引用也做 drift 搜索——代码上移导致越界时 `--fix-drift` 一样能修。
+报告：`stats.sources.lock = { path, present, ok, drift, changed, unpinned, unchecked, obsolete, pinned }`，
+顶层 `stale: [{ state, diagram, input, owner, ownerKind, ownerId, ownerLabel, entity?, pointer, repo, path, line, end_line?, bodies: [md], pinnedHead?, drift? }]`。
+
+### 命令
+
+```
+archify atlas pin <manifest> [--fix-drift] [--only <diagram>[/<id>]]... [--dry-run] [--repo <id>=<path>]... [--json]
+archify atlas affected <manifest> (--files <path>... | --files-from <file|-> | --since [<id>=]<rev>...) [--repo <id>=<path>]... [--json]
+```
+
+`pin` 对每条已核对引用：
+
+| 当前状态 | `pin` | `pin --fix-drift` |
+| --- | --- | --- |
+| unchanged | 保留原条目 | 保留 |
+| unpinned | 新增 | 新增 |
+| drift | **跳过**（提示用 --fix-drift；不能把错位的行当成"已确认"） | 改写图 JSON 的 `line`/`end_line`，条目换新行号、保留原哈希与 head |
+| changed | 接受：写入新哈希和当前 HEAD | 跳过（留给人/agent 看过节点说明后再 pin） |
+| 断引用 / 仓库不可用 | 保留原条目，报告 | 同左 |
+| obsolete | 删除 | 删除 |
+
+- `--only` 只处理指定图或 `图/节点id`（连线用连线 id），其余条目原样保留——agent 看完一个节点就 `--only impl-services/chat` 只确认它。
+- `--dry-run` 只报告不写。断引用存在时 pin 仍写入其余条目，但退出码 1。
+- JSON 改写是**最小 diff**：按 JSON pointer 定位到那个数字的字符区间直接替换，缩进、键顺序、同一行的其它内容都不动（测试断言只有两行变化）。
+
+`affected`：
+
+- `--files` 后面跟任意多个路径：绝对路径、相对当前目录的路径（落在哪个声明仓库的目录下就归哪个仓库，取最深的），或 `<repo>:<path>`。
+- `--files-from -` 从 stdin 读（`git diff --name-only main | archify atlas affected nest.atlas.json --files-from -`）。
+- `--since <rev>`：对每个可用仓库取 `git diff --name-only --relative <rev>`（工作区对比 rev，含未提交）+ 未跟踪文件；`<id>=<rev>` 只对一个仓库。rev 在某仓库不存在 → 跳过并报告。
+- 匹配：引用路径等于改动文件，或引用是目录且文件在其下（`.` 匹配全仓库）。不看行号相交。
+- 输出按 (图, 节点/连线) 分组：图 JSON 路径、节点 label/entity、命中的引用（pointer、仓库、路径、行号、命中的文件）、正文 md 路径。
+
+示例输出（临时多仓库夹具，见 `test/atlas-sources.test.mjs`）：
+
+```
+atlas validate: ok — Nest demo
+  warning [atlas/repo-unavailable] Repository nest-apple: …/nest-apple does not exist on this machine; 1 reference(s) in impl-services were not checked.
+  warning [atlas/source-stale] impl-services · component chat: nest:server/chat.go L6-L11 drifted to L8-L13 (same content).
+          fix: run `archify atlas pin <manifest> --fix-drift` to rewrite the line numbers
+  warning [atlas/source-stale] impl-services · component web: nest-web:src/api.ts L1-L4 content changed since it was pinned at cc5c966.
+          fix: reread the code, update the node/connection text and sources, then `archify atlas pin <manifest> --only impl-services/web`
+  sources: 4 reference(s): 3 verified, 1 unchecked, 0 broken
+    nest: …/nest — working tree, HEAD 585b9d4ff71c + uncommitted changes
+    nest-web: …/nest-web — working tree, HEAD cc5c966c6b0c + uncommitted changes
+    nest-apple: MISSING …/nest-apple — references not checked
+  lock: 0 unchanged, 1 drifted, 2 changed, 0 unpinned, 1 unchecked, 0 obsolete
+```
+
+## 18. 兼容性
+
+- 清单不声明 `repositories`：完全走阶段二的路径（单图 `meta.repository` + `--repo-root` + revision），报告里没有
+  `stats.sources` / `stale`，也不检查锁；`pin`/`affected` 报 `atlas/repositories-required`。测试断言：工作区删掉被引行后
+  仍按 revision 通过。
+- 单图命令（`render`/`validate`/`finalize`…）不认识 `repo`/`meta.repo`，按原规则核对；不带 `status`/`since` 的图产物逐字节不变
+  （golden 58 项；测试另外断言加 `meta.repo` 的单图产物逐字节相同）。
+- 声明了 `repositories` 的图集里，带 `sources` 但没写 `meta.repository` 的图不能再单独 `render`（上游要求 `meta.repository`）；
+  这类图只通过 `atlas validate/build` 渲染。保留 `meta.repository` 的图两边都能用（atlas 里忽略其 `revision`）。
+
+## 19. 状态标记（`status` / `since`）
+
+- 渲染器侧 `statusPayload()`：任何 component/connection 写了 `status` 或 `since` 才注入 `#archify-atlas-status-data` JSON、
+  `archify/assets/atlas-status.{css,js}`；单图和 atlas 页面都生效。只有状态时不注入阅读抽屉。
+- Viewer：脚本按 `data-node-id` / `data-edge-id`（无 id 的连线按 from/to/label）给 SVG 元素加 `data-atlas-status`；
+  CSS：retired 虚线描边（7 4）+ 内容不透明度 0.42，planned 点线（2 4）+ 0.68；连线同样虚线/点线并降低 `stroke-opacity`、
+  停掉流动动画。节点背后的遮罩矩形（`.c-mask`）不降透明度，避免后面的连线透出来。
+- 图例：图下方一行 HTML 图例「状态 · 已退役 (n) · 计划中 (n)」（不是 SVG 图例的一项，见不足）。
+- Passport：元数据行里一个标签「已退役 · 自 2026-06」；钉住连线时显示连线的状态（「连线 · 已退役」）。
+- 没有复用上游 `change`：`change` 是评审用的 before/after 语义（会触发"变更评审"图例和 added/removed 文案），与生命周期不同。
+- compare：`status`/`since` 归 semantic；`meta.repo` 与 `meta.output` 一样不参与比较。
+- canonical 导出：状态信息只在 SVG 外的 JSON 和运行时属性里，导出的 SVG 里不带样式（测试断言 SVG 字符串不含 `atlas-status`）。
+
+## 20. 新增 / 改动文件（阶段三）
+
+新增：`archify/atlas/{repositories,lock,affected,json-edit}.mjs`、`archify/assets/atlas-status.{css,js}`、
+`test/atlas-sources.test.mjs`、`archify/examples/atlas/support-chat.atlas.lock.json`。
+
+改动（与上游的差异，在 §4、§13 基础上追加）：
+
+1. `common.schema.json`：`sourceReferencesWide` 的条目改为新的 `$defs/sourceReferenceWide`（多一个 `repo`），新增
+   `atlasRepositoryId`、`atlasStatus`、`atlasSince`；`architecture.schema.json`：`meta.repo`，component/connection 的 `status`、`since`；
+   `atlas.schema.json`：`repositories`、`default_repo`、`$defs/repository`。`generated-validators.mjs` 重新生成。
+2. `renderers/shared/cli.mjs`：`loadDiagram` 先读 atlas 上下文，上下文带 `sourceEvidence` 时用它代替 `verifyRepositoryEvidence`；
+   `renderDiagramHtml` 给 `injectReaderAddon` 传 `status: statusPayload(...)`。
+3. `renderers/shared/atlas/reader-addon.mjs`：`statusPayload()`、状态资源注入（与阅读抽屉独立）。
+4. `delta/architecture-delta.mjs` + `test/architecture-delta.test.mjs`：`status`/`since` 归类、`meta.repo` 归入忽略字段。
+5. `atlas/{build,cli,report}.mjs`：源码核对、锁对比、`pin`/`affected` 子命令、`--repo`；`bin/cli/runtime.mjs` 用法两行。
+6. 文档：authoring-contract「Atlas sources, lock and status (fork)」、viewer-runtime 一条、schemas/README 一句。
+7. 示例：`support-chat.atlas.json` 声明仓库 `archify`（`../../..`，链接到 GitHub fork），`impl-services` 两条引用（引用示例自己的 md，
+   仅为演示）、一个 retired 节点（长轮询接口）和一条 retired 连线；锁文件随示例提交。
+
+## 21. 已知不足（阶段三）
+
+- 状态图例是图下方的 HTML 行，不在 SVG 图例里，也不进 SVG/PNG 导出；导出图里 retired/planned 与普通节点看起来一样。
+- 多仓库时卡片顶部只有一个仓库标签（本图默认仓库 @ HEAD）；其它仓库靠路径前缀 `id:` 区分，没有各自的 HEAD 标签（数据在 `repositories` 里）。
+- 工作区模式的链接用 `{revision}` = 当前 HEAD；工作区有未提交改动或 HEAD 没推送时，链接上的行号可能对不上远端。
+  想链到分支最新版就在模板里写死分支（`src/branch/main/{path}`）。
+- drift 只认"原样"的整段移动；段内任何字符变化（含缩进、空白）都算 changed。不做模糊匹配。
+- `affected` 只按文件匹配，不看改动的行是否落在被引行段内。
+- 锁记录的是被引行段的哈希，不保存原文；changed 时只能告诉你"变了"，看差异要用 `git diff <pinnedHead> -- <path>`。
+- 引用的 delivery 回执 `evidence.revision` 是 HEAD，工作区内容不一定等于该提交。
+- 仓库 `url` 不和本地 origin 比对（工作区模式的目标是"本机这几个目录"，worktree/镜像的 origin 各不相同）。
