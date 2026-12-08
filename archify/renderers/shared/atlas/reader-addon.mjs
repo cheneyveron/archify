@@ -44,15 +44,18 @@ const LABELS = {
 const ATLAS_LABELS = {
   en: {
     facets: 'Facets', diagrams: 'Diagrams in this facet', otherFacets: 'Other facets', sameEntity: 'Same entity',
-    current: 'current', here: 'on this page', notDrawn: 'not drawn', entry: 'entry',
+    here: 'on this page', notDrawn: 'not drawn', entry: 'entry',
+    indirect: 'indirect', via: 'via', more: '{n} more', alsoFrom: 'Also reachable from {label}',
   },
   'zh-CN': {
     facets: '侧面', diagrams: '本侧面的图', otherFacets: '其它侧面', sameEntity: '同一实体',
-    current: '当前', here: '本页', notDrawn: '未出现在任何图中', entry: '入口',
+    here: '本页', notDrawn: '未出现在任何图中', entry: '入口',
+    indirect: '间接相关', via: '经由', more: '另外 {n} 项', alsoFrom: '同样从「{label}」可达',
   },
   'zh-TW': {
     facets: '側面', diagrams: '本側面的圖', otherFacets: '其它側面', sameEntity: '同一實體',
-    current: '目前', here: '本頁', notDrawn: '未出現在任何圖中', entry: '入口',
+    here: '本頁', notDrawn: '未出現在任何圖中', entry: '入口',
+    indirect: '間接相關', via: '經由', more: '另外 {n} 項', alsoFrom: '同樣從「{label}」可達',
   },
 };
 

@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { classifyLink, renderMarkdown } from '../archify/renderers/shared/atlas/markdown.mjs';
+import { facetRoutes } from '../archify/renderers/shared/atlas/atlas-context.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const skillRoot = path.resolve(__dirname, '..', 'archify');
@@ -99,6 +100,56 @@ test('cross-diagram link syntax is classified and stays inert without an atlas',
   assert.match(resolved.html, /<a href="#" data-atlas-node="y">b<\/a>/);
 });
 
+test('facet routes follow relations transitively and pick the nearest entity deterministically', () => {
+  const context = {
+    facets: [
+      { id: 'design', entry: 'd', diagrams: ['d'] },
+      { id: 'impl', entry: 'i', diagrams: ['i', 'i2'] },
+      { id: 'deploy', entry: 'p', diagrams: ['p'] },
+      { id: 'far', entry: 'f', diagrams: ['f'] },
+    ],
+    diagrams: { d: { facet: 'design' }, i: { facet: 'impl' }, i2: { facet: 'impl' }, p: { facet: 'deploy' }, f: { facet: 'far' } },
+    entities: {
+      'cap-history': [{ diagram: 'd', node: 'history' }],
+      store: [{ diagram: 'i', node: 'store' }, { diagram: 'i2', node: 'store' }],
+      chat: [{ diagram: 'i', node: 'chat' }],
+      'pg-host': [{ diagram: 'p', node: 'pg' }],
+      'chat-pod': [{ diagram: 'p', node: 'chat-pod' }],
+      lonely: [{ diagram: 'f', node: 'x' }],
+    },
+    relations: [
+      { from: 'store', to: 'cap-history', kind: 'realizes' },
+      { from: 'chat', to: 'cap-history', kind: 'realizes' },
+      { from: 'store', to: 'pg-host', kind: 'runs_on' },
+      { from: 'chat', to: 'chat-pod', kind: 'runs_on' },
+      { from: 'chat-pod', to: 'mesh', kind: 'joins' },
+      { from: 'mesh', to: 'lonely', kind: 'joins' },
+    ],
+  };
+  context.entities.mesh = [];
+  const routes = facetRoutes(context);
+  // Same entity: distance 0, empty path.
+  assert.deepEqual(routes['cap-history'].design, { distance: 0, candidates: [{ entity: 'cap-history', places: [{ diagram: 'd', node: 'history' }], path: [] }] });
+  // Direct relation: distance 1, both realizers in manifest order, every place in facet order.
+  assert.equal(routes['cap-history'].impl.distance, 1);
+  assert.deepEqual(routes['cap-history'].impl.candidates.map((c) => c.entity), ['store', 'chat']);
+  assert.deepEqual(routes['cap-history'].impl.candidates[0].places.map((p) => p.diagram), ['i', 'i2']);
+  // Two hops design → deploy, nearest batch in deterministic order with paths.
+  const deploy = routes['cap-history'].deploy;
+  assert.equal(deploy.distance, 2);
+  assert.deepEqual(deploy.candidates.map((c) => c.entity), ['pg-host', 'chat-pod']);
+  assert.deepEqual(deploy.candidates[0].path, [
+    { entity: 'store', kind: 'realizes', direction: 'in' },
+    { entity: 'pg-host', kind: 'runs_on', direction: 'out' },
+  ]);
+  // Hop limit (3): `far` is four hops away (cap-history → chat → chat-pod → mesh → lonely).
+  assert.equal(routes['cap-history'].far, undefined);
+  assert.equal(facetRoutes(context, 4)['cap-history'].far.distance, 4);
+  // Reverse direction works too: deploy → design in two hops.
+  assert.equal(routes['pg-host'].design.distance, 2);
+  assert.deepEqual(routes['pg-host'].design.candidates[0].path.map((s) => s.direction), ['in', 'out']);
+});
+
 test('a schema-invalid manifest fails with atlas/manifest-invalid', () => {
   const { manifest } = project('schema', (state) => {
     state.manifest.kind = 'pack';
@@ -177,6 +228,8 @@ test('build writes one page per diagram with the facet payload and resolved cros
   assert.equal(data.diagrams['impl-services'].nodes.chat.entity, 'chat-service');
   assert.deepEqual(data.kinds.map((kind) => kind.inverse), ['由以下实现', '承载']);
   assert.equal(data.labels.otherFacets, '其它侧面');
+  assert.equal(data.labels.indirect, '间接相关');
+  assert.equal(data.maxHops, 3);
   assert.match(html, /<style id="archify-atlas-facets-style">/);
   assert.match(html, /<script id="archify-atlas-facets-script">/);
 
@@ -190,6 +243,14 @@ test('build writes one page per diagram with the facet payload and resolved cros
   const design = scriptJson(fs.readFileSync(path.join(out, 'design-capabilities.html'), 'utf8'), 'archify-atlas-reader-data');
   assert.match(design.nodes.conversation.bodies[0].html, /<a href="#" data-atlas-node="latency">/);
   assert.match(design.nodes.identity.bodies[0].html, /<a href="impl-services\.html#focus=gateway"/);
+  // Design → deployment is two hops (cap-history ← realizes — message-store — runs_on → pg-primary).
+  const designData = scriptJson(fs.readFileSync(path.join(out, 'design-capabilities.html'), 'utf8'), 'archify-atlas-data');
+  const toDeploy = designData.routes['cap-history'].deployment;
+  assert.equal(toDeploy.distance, 2);
+  assert.deepEqual(toDeploy.candidates.map((candidate) => candidate.entity), ['pg-primary', 'chat-pod']);
+  assert.deepEqual(toDeploy.candidates[0].places, [{ diagram: 'deploy-cluster', node: 'pg' }]);
+  assert.deepEqual(toDeploy.candidates[0].path.map((step) => step.entity), ['message-store', 'pg-primary']);
+  assert.equal(designData.routes['cap-history'].implementation.distance, 1);
   // Canonical exports clone the SVG only; none of the atlas data is inside it.
   assert.doesNotMatch(svgOf(html), /archify-atlas|atlas-facet|data-atlas-goto|message-store/);
 });

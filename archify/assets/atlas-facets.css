@@ -122,3 +122,17 @@ html[data-embed="true"] .atlas-facets { display: none; }
 @media (max-width: 760px) {
   .focus-chip { max-height: calc(100% - 1rem); overflow-y: auto; overscroll-behavior: contain; }
 }
+/* Indirect routes and "also reachable" candidates (phase 2, transitive). */
+.atlas-crossref-indirect .atlas-crossref-kind,
+.atlas-crossref-arrival .atlas-crossref-kind { color: var(--text-muted); }
+.atlas-crossref-more { display: grid; gap: 0.25rem; }
+.atlas-crossref-more > summary {
+  cursor: pointer;
+  color: var(--text-faint);
+  font-size: 0.625rem;
+  font-weight: 700;
+  list-style: none;
+}
+.atlas-crossref-more > summary::-webkit-details-marker { display: none; }
+.atlas-crossref-more > summary::before { content: "+ "; }
+.atlas-crossref-more[open] > summary::before { content: "− "; }

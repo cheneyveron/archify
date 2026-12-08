@@ -88,6 +88,69 @@ export function atlasLinkResolver({ context, diagramId }, diagram) {
   };
 }
 
+export const MAX_FACET_HOPS = 3;
+
+/**
+ * Shortest routes from every entity to every facet, over the graph whose
+ * vertices are entities (one entity may be drawn in several diagrams) and
+ * whose edges are the manifest relations in both directions.
+ *
+ * Returns `{ <entity>: { <facetId>: { distance, candidates } } }` where
+ * `candidates` are all entities at the minimal distance that are drawn in
+ * that facet, in breadth-first discovery order (relations in manifest order),
+ * each `{ entity, places: [{ diagram, node }], path: [{ entity, kind, direction }] }`.
+ * `places` follow facet order; `path` lists the hops from the start entity
+ * (empty at distance 0). Facets farther than `maxHops` are omitted.
+ */
+export function facetRoutes(context, maxHops = MAX_FACET_HOPS) {
+  const entities = context.entities || {};
+  const adjacency = new Map();
+  const link = (from, step) => {
+    if (!adjacency.has(from)) adjacency.set(from, []);
+    adjacency.get(from).push(step);
+  };
+  for (const relation of context.relations || []) {
+    link(relation.from, { entity: relation.to, kind: relation.kind, direction: 'out' });
+    link(relation.to, { entity: relation.from, kind: relation.kind, direction: 'in' });
+  }
+  const placesByFacet = (entity) => {
+    const byFacet = new Map();
+    for (const place of entities[entity] || []) {
+      const facet = context.diagrams[place.diagram]?.facet;
+      if (!facet) continue;
+      if (!byFacet.has(facet)) byFacet.set(facet, []);
+      byFacet.get(facet).push({ diagram: place.diagram, node: place.node });
+    }
+    return byFacet;
+  };
+  const routes = {};
+  for (const start of Object.keys(entities)) {
+    const result = {};
+    const paths = new Map([[start, []]]);
+    let level = [start];
+    for (let distance = 0; distance <= maxHops && level.length; distance += 1) {
+      for (const entity of level) {
+        for (const [facet, places] of placesByFacet(entity)) {
+          if (result[facet] && result[facet].distance < distance) continue;
+          result[facet] ??= { distance, candidates: [] };
+          result[facet].candidates.push({ entity, places, path: paths.get(entity) });
+        }
+      }
+      const next = [];
+      for (const entity of level) {
+        for (const step of adjacency.get(entity) || []) {
+          if (paths.has(step.entity)) continue;
+          paths.set(step.entity, [...paths.get(entity), step]);
+          next.push(step.entity);
+        }
+      }
+      level = next;
+    }
+    routes[start] = result;
+  }
+  return routes;
+}
+
 /**
  * The JSON the atlas viewer script reads. Only entity-bearing nodes of other
  * diagrams are listed; the current diagram's map comes from the diagram that
@@ -111,5 +174,7 @@ export function atlasPagePayload({ context, diagramId }, diagram) {
     diagrams,
     kinds: context.kinds || [],
     relations: context.relations || [],
+    routes: facetRoutes(context),
+    maxHops: MAX_FACET_HOPS,
   };
 }

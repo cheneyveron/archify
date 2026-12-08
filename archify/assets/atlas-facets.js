@@ -25,6 +25,12 @@
       var kinds = Array.isArray(data.kinds) ? data.kinds : [];
       var relations = Array.isArray(data.relations) ? data.relations : [];
       var safePage = /^[A-Za-z0-9][A-Za-z0-9._-]*\.html$/;
+      /* Build-time shortest routes: entity -> facet -> { distance, candidates }
+         over "same entity across diagrams + relations in both directions"
+         (renderers/shared/atlas/atlas-context.mjs facetRoutes). */
+      var routes = data.routes && typeof data.routes === 'object' ? data.routes : {};
+      var kindById = {};
+      kinds.forEach(function (kind) { kindById[kind.id] = kind; });
 
       function element(tag, className, content) {
         var node = document.createElement(tag);
@@ -64,7 +70,7 @@
       }
 
       /* Navigation keeps the viewer context (theme, embed, present). */
-      function pageHref(diagramId, nodeId) {
+      function pageHref(diagramId, nodeId, via) {
         var diagram = diagrams[diagramId];
         if (!diagram || !safePage.test(diagram.href || '')) return null;
         var params = new URLSearchParams();
@@ -73,7 +79,8 @@
           if (currentParams.has(key)) params.set(key, currentParams.get(key));
         });
         var query = params.toString();
-        return diagram.href + (query ? '?' + query : '') + (nodeId ? '#focus=' + encodeURIComponent(nodeId) : '');
+        return diagram.href + (query ? '?' + query : '')
+          + (nodeId ? '#focus=' + encodeURIComponent(nodeId) + (via ? '&atlas-via=' + encodeURIComponent(via) : '') : '');
       }
       function focusLocal(nodeId) {
         Archify.focus.set(nodeId, { toggle: false });
@@ -81,40 +88,52 @@
           try { Archify.view.reveal([nodeId], { includeNeighbors: true, reason: 'focus' }); } catch (_) {}
         }
       }
-      function go(diagramId, nodeId) {
+      function go(diagramId, nodeId, via) {
         if (diagramId === current) {
-          if (nodeId) focusLocal(nodeId);
+          if (nodeId) {
+            landing = via ? { via: via, node: nodeId } : null;
+            focusLocal(nodeId);
+            stateKey = '';
+            scheduleSync();
+          }
           return true;
         }
-        var href = pageHref(diagramId, nodeId);
+        var href = pageHref(diagramId, nodeId, via);
         if (!href) return false;
         location.assign(href);
         return true;
       }
 
-      /* Facet switch: same entity in the target facet, else the first
-         related entity there, else the facet's entry diagram. */
+      /* Facet switch: the nearest entity drawn in the target facet over the
+         route graph (0 = same entity, 1 = directly related, up to maxHops),
+         first in deterministic order; otherwise the facet's entry diagram. */
+      function pickPlace(places, facetId) {
+        if (!places || !places.length) return null;
+        // Staying on the current page wins when it belongs to the facet.
+        for (var j = 0; j < places.length; j += 1) {
+          if (places[j].diagram === current && currentDiagram.facet === facetId) return places[j];
+        }
+        return places[0];
+      }
+      function routeTo(entity, facetId) {
+        var byFacet = entity && has.call(routes, entity) ? routes[entity] : null;
+        return byFacet && has.call(byFacet, facetId) ? byFacet[facetId] : null;
+      }
       function facetTarget(facet) {
         var active = Archify.focus.active ? Archify.focus.active() : null;
         var entity = typeof active === 'string' ? entityOf(active) : null;
-        var inFacet = function (list) {
-          // Staying on the current page wins when it belongs to the facet.
-          for (var j = 0; list && j < list.length; j += 1) {
-            if (list[j].diagram === current && currentDiagram.facet === facet.id) return list[j];
-          }
-          for (var i = 0; list && i < list.length; i += 1) {
-            if (diagrams[list[i].diagram] && diagrams[list[i].diagram].facet === facet.id) return list[i];
-          }
-          return null;
-        };
-        if (entity) {
-          var same = inFacet(occurrences[entity]);
-          if (same) return { diagram: same.diagram, node: same.node, reason: 'same-entity' };
-          var links = related(entity);
-          for (var i = 0; i < links.length; i += 1) {
-            var hit = inFacet(occurrences[links[i].entity]);
-            if (hit) return { diagram: hit.diagram, node: hit.node, reason: 'related-entity' };
-          }
+        var route = routeTo(entity, facet.id);
+        var first = route && route.candidates && route.candidates[0];
+        var place = first ? pickPlace(first.places, facet.id) : null;
+        if (place) {
+          return {
+            diagram: place.diagram,
+            node: place.node,
+            reason: route.distance === 0 ? 'same-entity' : route.distance === 1 ? 'related-entity' : 'indirect',
+            distance: route.distance,
+            candidates: route.candidates.length,
+            via: route.distance >= 2 ? entity : null
+          };
         }
         return { diagram: facet.entry, node: null, reason: 'entry' };
       }
@@ -202,13 +221,55 @@
         return link;
       }
 
+      function pathText(path) {
+        // "via PostgreSQL · runs on": intermediate entities, then the last hop's kind.
+        if (!path || !path.length) return '';
+        var middle = path.slice(0, -1).map(function (step) { return entityLabel(step.entity); });
+        var last = path[path.length - 1];
+        var kind = kindById[last.kind];
+        var kindText = kind ? (last.direction === 'out' ? kind.label : kind.inverse) : last.kind;
+        return (middle.length ? text('via', 'via') + ' ' + middle.join(' → ') + ' · ' : '') + kindText;
+      }
+      function candidateLinks(candidates, facetId, skipNode) {
+        var links = [];
+        candidates.forEach(function (candidate) {
+          var place = pickPlace(candidate.places, facetId);
+          if (!place || (skipNode && place.diagram === current && place.node === skipNode)) return;
+          var link = occurrenceLink({ diagram: place.diagram, node: place.node, label: entityLabel(candidate.entity) });
+          var small = link.querySelector('small');
+          if (small) small.textContent = pathText(candidate.path);
+          link.setAttribute('data-atlas-distance', String(candidate.path.length));
+          links.push(link);
+        });
+        return links;
+      }
+      var COLLAPSE_AFTER = 3;
+      function appendLinks(list, links) {
+        links.slice(0, COLLAPSE_AFTER).forEach(function (link) { list.appendChild(link); });
+        if (links.length > COLLAPSE_AFTER) {
+          var more = element('details', 'atlas-crossref-more');
+          more.appendChild(element('summary', '', text('more', '{n} more').replace('{n}', String(links.length - COLLAPSE_AFTER))));
+          links.slice(COLLAPSE_AFTER).forEach(function (link) { more.appendChild(link); });
+          list.appendChild(more);
+        }
+      }
+
+      /* Arrival through an indirect facet switch (#focus=<id>&atlas-via=<entity>):
+         the other candidates at the same distance stay visible on this page. */
+      var landing = null;
+      try {
+        var hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
+        if (hashParams.get('atlas-via') && hashParams.get('focus')) landing = { via: hashParams.get('atlas-via'), node: hashParams.get('focus') };
+      } catch (_) {}
+
       var stateKey = '';
       function sync() {
         if (!section) return;
         var pinned = Archify.focus.relationship ? Archify.focus.relationship() : null;
         var active = Archify.focus.active ? Archify.focus.active() : null;
         var entity = !chip.hidden && !pinned && typeof active === 'string' ? entityOf(active) : null;
-        var key = entity ? active + '|' + entity : '';
+        var landed = landing && entity && landing.node === active ? landing : null;
+        var key = entity ? active + '|' + entity + '|' + (landed ? landed.via : '') : '';
         if (key === stateKey) return;
         stateKey = key;
         section.textContent = '';
@@ -221,6 +282,19 @@
         head.appendChild(element('code', 'atlas-crossref-entity', entity));
         section.appendChild(head);
         var count = 0;
+        if (landed) {
+          var arrival = routeTo(landed.via, currentDiagram.facet);
+          var others = arrival ? candidateLinks(arrival.candidates, currentDiagram.facet, active) : [];
+          if (others.length) {
+            var arrivalGroup = element('div', 'atlas-crossref-group atlas-crossref-arrival');
+            arrivalGroup.appendChild(element('span', 'atlas-crossref-kind', text('alsoFrom', 'Also reachable from {label}').replace('{label}', entityLabel(landed.via))));
+            var arrivalList = element('div', 'semantic-passport-drilldowns-list');
+            appendLinks(arrivalList, others);
+            count += others.length;
+            arrivalGroup.appendChild(arrivalList);
+            section.appendChild(arrivalGroup);
+          }
+        }
         var same = (occurrences[entity] || []).filter(function (occurrence) { return occurrence.diagram !== current; });
         if (same.length) {
           var group = element('div', 'atlas-crossref-group');
@@ -257,6 +331,22 @@
             group.appendChild(list);
             section.appendChild(group);
           });
+        });
+        // Indirect: facets that no direct item reaches, by nearest route.
+        var ownRoutes = has.call(routes, entity) ? routes[entity] : {};
+        facets.forEach(function (facet) {
+          var route = ownRoutes[facet.id];
+          if (!route || route.distance < 2) return;
+          var links = candidateLinks(route.candidates, facet.id, null);
+          if (!links.length) return;
+          var group = element('div', 'atlas-crossref-group atlas-crossref-indirect');
+          group.setAttribute('data-atlas-facet', facet.id);
+          group.appendChild(element('span', 'atlas-crossref-kind', facet.label + ' · ' + text('indirect', 'indirect')));
+          var list = element('div', 'semantic-passport-drilldowns-list');
+          appendLinks(list, links);
+          count += links.length;
+          group.appendChild(list);
+          section.appendChild(group);
         });
         section.hidden = count === 0;
         reposition();
@@ -298,7 +388,7 @@
           event.preventDefault();
           event.stopPropagation();
           if (destination.diagram === current && !destination.node) return;
-          go(destination.diagram, destination.node);
+          go(destination.diagram, destination.node, destination.via);
           return;
         }
         // Diagram chips of the current facet carry the selection when the
@@ -342,6 +432,7 @@
         current: function () { return current; },
         facet: function () { return currentDiagram.facet; },
         facetTarget: function (facetId) { return facetById[facetId] ? facetTarget(facetById[facetId]) : null; },
+        route: function (entity, facetId) { return routeTo(entity, facetId); },
         entityOf: entityOf,
         occurrences: function (entity) { return (occurrences[entity] || []).slice(); },
         go: go
