@@ -7,8 +7,9 @@ import { affectedAtlas, buildAtlas, pinAtlas, validateAtlas } from './build.mjs'
 import { formatAtlasReport, formatPinReport } from './report.mjs';
 import { formatAffected } from './affected.mjs';
 import { parseRepoOverrides } from './repositories.mjs';
+import { diffAtlas, formatDiffReport } from './diff.mjs';
 
-const SUBCOMMANDS = ['validate', 'build', 'pin', 'affected'];
+const SUBCOMMANDS = ['validate', 'build', 'pin', 'affected', 'diff'];
 // Fork (atlas phase 3): options that may be given several times.
 const REPEATABLE = ['--repo', '--only', '--since'];
 const QUALITIES = ['standard', 'showcase'];
@@ -60,6 +61,8 @@ export async function commandAtlas(args, { rejectCliArgument, usage }) {
     validate: { flags: ['--json', '--strict'], values: ['--repo-root', '--quality', '--out-dir', '--repo'] },
     pin: { flags: ['--json', '--fix-drift', '--dry-run'], values: ['--repo', '--only'] },
     affected: { flags: ['--json'], values: ['--repo', '--since', '--files-from'], lists: ['--files'] },
+    // Fork (atlas diff)
+    diff: { flags: ['--json', '--strict', '--no-finalize'], values: ['--base', '--out-dir', '--repo', '--repo-root', '--quality'] },
   };
   const options = parseOptions(rest, specs[subcommand], subcommand, rejectCliArgument);
   if (options.positional.length !== 1) {
@@ -80,6 +83,17 @@ export async function commandAtlas(args, { rejectCliArgument, usage }) {
     outDir: options.values['--out-dir'],
     repos: overrides,
   };
+  if (subcommand === 'diff') {
+    const base = options.values['--base'];
+    if (!base) {
+      rejectCliArgument('atlas diff needs --base <git-rev> (a commit, branch or tag in the repository holding the manifest).', { code: 'cli/invalid-arguments', subject: { command: 'atlas diff', option: '--base' }, supportedFixes: ['pass --base origin/main, --base HEAD~1 or a commit sha'] });
+    }
+    const summary = diffAtlas(options.positional[0], { ...common, base, finalize: !options.flags['--no-finalize'] });
+    if (options.flags['--json']) console.log(JSON.stringify(summary, null, 2));
+    else (summary.ok ? console.log : console.error)(formatDiffReport(summary));
+    process.exitCode = summary.ok ? 0 : 1;
+    return;
+  }
   let report;
   if (subcommand === 'build') report = buildAtlas(options.positional[0], { ...common, finalize: !options.flags['--no-finalize'] });
   else if (subcommand === 'validate') report = validateAtlas(options.positional[0], common);

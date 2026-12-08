@@ -210,10 +210,14 @@ export function validateAtlas(manifest, options = {}) {
 
 /** Builds every page into outDir, plus index.html and atlas-report.json. */
 export function buildAtlas(manifest, options = {}) {
-  const loaded = load('build', manifest, options);
+  // Fork (atlas diff): `archify atlas diff` builds through here with a plan
+  // (options.diff) that swaps annotated inputs in, extends the context and
+  // writes its own pages. Without it nothing below changes.
+  const command = options.command || 'build';
+  const loaded = load(command, manifest, options);
   if (loaded.report) return loaded.report;
   const { atlas } = loaded;
-  const report = baseReport('build', atlas, options);
+  const report = baseReport(command, atlas, options);
   const outDir = resolveOutDir(atlas, options.outDir);
   if (!outDir) {
     report.errors.push(atlasDiagnostic('atlas/out-dir-missing', 'atlas build needs --out-dir <dir> or meta.out_dir in the manifest.', {
@@ -236,17 +240,31 @@ export function buildAtlas(manifest, options = {}) {
     return finish(report);
   }
 
+  const plan = options.diff ? options.diff(atlas, { report, outDir }) : null;
+  if (report.errors.length) return finish(report);
+
   fs.mkdirSync(outDir, { recursive: true });
   const receiptsDir = path.join(outDir, RECEIPTS_DIR);
   report.pages = [];
   withContextFile(atlas, (file) => {
     for (const entry of atlas.diagrams) {
       const outputPath = path.join(outDir, entry.page);
-      const result = options.finalize === false
-        ? renderOnly(entry, outputPath, file, options)
-        : finalizeDiagram(entry, outputPath, receiptsDir, file, options);
+      const attempts = plan ? plan.inputs(entry) : [{ file: entry.file }];
+      let result = null;
+      let used = null;
+      for (const [index, attempt] of attempts.entries()) {
+        const input = attempt.file === entry.file ? entry : { ...entry, file: attempt.file };
+        result = options.finalize === false
+          ? renderOnly(input, outputPath, file, options)
+          : finalizeDiagram(input, outputPath, receiptsDir, file, options);
+        used = attempt;
+        if (result.ok || index === attempts.length - 1) break;
+        report.warnings.push(atlasDiagnostic('atlas/diff-annotation-fallback', `${entry.id}: the ${attempt.mode} rendering failed (${result.diagnostics[0]?.code || 'error'}: ${String(result.diagnostics[0]?.message || '').slice(0, 300)}); retrying as ${attempts[index + 1].mode}.`, {
+          severity: 'warning', subject: { diagram: entry.id, input: entry.file }, evidence: { mode: attempt.mode, next: attempts[index + 1].mode, diagnostics: result.diagnostics.slice(0, 3) },
+        }));
+      }
       if (!result.ok) {
-        report.errors.push(...result.diagnostics);
+        report.errors.push(...result.diagnostics.map((diagnostic) => ({ ...diagnostic, subject: { ...(diagnostic.subject || {}), input: entry.file } })));
         continue;
       }
       report.pages.push({
@@ -254,19 +272,24 @@ export function buildAtlas(manifest, options = {}) {
         facet: entry.facet,
         input: entry.file,
         path: outputPath,
+        ...(plan ? { annotation: used.mode } : {}),
         ...(result.summary ? { finalize: result.summary.status, gates: result.summary.gates, receipt: result.summary.evidence?.receipt } : {}),
       });
     }
-  }, sources.context);
+  }, { ...sources.context, ...(plan?.context || {}) });
   const first = atlas.diagrams[0];
   if (first && first.page.toLowerCase() !== 'index.html') {
     const indexPath = path.join(outDir, 'index.html');
-    publishOutputAtomically(indexPath, redirectPage(atlas, first.page));
+    publishOutputAtomically(indexPath, redirectPage(atlas, plan?.indexTarget || first.page));
     report.index = indexPath;
   } else if (first) {
     report.index = path.join(outDir, first.page);
   }
   finish(report);
+  if (plan?.finish) {
+    plan.finish(report);
+    finish(report);
+  }
   report.reportPath = path.join(outDir, REPORT_FILE);
   publishOutputAtomically(report.reportPath, `${JSON.stringify(report, null, 2)}\n`);
   return report;
