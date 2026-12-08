@@ -171,7 +171,8 @@ test('the Architecture comparison accounts for every schema field', () => {
       keys: { id: 'renamed-buyer' },
       groups: {
         semantic: { type: 'frontend', label: 'Customers', sublabel: 'Web', tag: 'Public', brand: 'redis', icon: 'none',
-          explanation: 'Starts checkout.', href: 'buyers.html', drilldowns: [{ label: 'Details', href: 'details.html' }], change: 'modified', emphasis: true },
+          explanation: 'Starts checkout.', href: 'buyers.html', drilldowns: [{ label: 'Details', href: 'details.html' }], change: 'modified', emphasis: true,
+          body: 'docs/buyers.md' },
         evidence: { sources: [{ path: 'src/buyers.js' }] },
         geometry: { row: 1, col: 1, pos: [50, 250], size: [130, 60] },
       },
@@ -181,7 +182,8 @@ test('the Architecture comparison accounts for every schema field', () => {
       keys: { id: 'renamed-request' },
       groups: {
         topology: { from: 'checkout', to: 'orders' },
-        semantic: { label: 'Web request', variant: 'muted', change: 'modified', emphasis: true },
+        semantic: { label: 'Web request', variant: 'muted', change: 'modified', emphasis: true,
+          explanation: 'Places the order.', body: 'docs/request.md', sources: [{ path: 'src/request.js' }] },
         geometry: { fromSide: 'right', toSide: 'left', route: 'straight', via: [[180, 260]], labelAt: [190, 260],
           labelDx: 10, labelDy: 10, labelSegment: 0, width: 3 },
       },

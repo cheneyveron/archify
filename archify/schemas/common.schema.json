@@ -195,6 +195,40 @@
         }
       }
     },
+    "sourceReferencesWide": {
+      "description": "Fork (atlas): the sourceReferences item shape with up to eight entries, for architecture components and connections.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/sourceReferences/items" }
+    },
+    "readerBodyPath": {
+      "description": "Fork (atlas): POSIX path of a Markdown file relative to the diagram JSON. No absolute paths, backslashes, or '.'/'..' segments; it must stay inside the JSON's directory tree.",
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 240,
+      "pattern": "^(?![/\\\\])(?!.*\\\\)(?!(?:.*/)?\\.{1,2}(?:/|$))[^\\u0000-\\u001F]+\\.(?:[Mm][Dd]|[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn])$"
+    },
+    "readerBody": {
+      "description": "Fork (atlas): long-form Markdown reader document(s) shown in the Viewer's reading drawer. Rendered to escaped HTML at build time; never enters the SVG or canonical exports.",
+      "oneOf": [
+        { "$ref": "#/$defs/readerBodyPath" },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path"],
+            "properties": {
+              "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+              "path": { "$ref": "#/$defs/readerBodyPath" }
+            }
+          }
+        }
+      ]
+    },
     "cards": {
       "type": "array",
       "items": {

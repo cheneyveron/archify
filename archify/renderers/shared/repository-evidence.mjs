@@ -177,10 +177,23 @@ function evidenceNodes(diagramType, diagram) {
   return { collection, nodes: Array.isArray(diagram?.[collection]) ? diagram[collection] : [] };
 }
 
+// Fork (atlas phase 1): relationship collections whose items may cite sources.
+const EVIDENCE_RELATIONSHIP_COLLECTIONS = { architecture: 'connections' };
+
+function evidenceRelationships(diagramType, diagram) {
+  const collection = EVIDENCE_RELATIONSHIP_COLLECTIONS[diagramType];
+  if (!collection || !Array.isArray(diagram?.[collection])) return [];
+  return diagram[collection]
+    .map((relationship, index) => ({ item: relationship, index, collection, kind: 'relationship' }))
+    .filter(({ item }) => Array.isArray(item?.sources) && item.sources.length);
+}
+
 export function hasRepositoryEvidence(diagramType, diagram) {
   const authored = evidenceNodes(diagramType, diagram);
   if (!authored) return false;
-  return Boolean(diagram?.meta?.repository) || authored.nodes.some((node) => Array.isArray(node?.sources) && node.sources.length);
+  return Boolean(diagram?.meta?.repository)
+    || authored.nodes.some((node) => Array.isArray(node?.sources) && node.sources.length)
+    || evidenceRelationships(diagramType, diagram).length > 0;
 }
 
 export function verifyRepositoryEvidence(diagramType, diagram, repoRootInput) {
@@ -313,11 +326,15 @@ export function verifyRepositoryEvidence(diagramType, diagram, repoRootInput) {
   // The batch is an optimization only: every path, line-range, file and line
   // check still runs in source order in the verification loop below, so a
   // citation the batch cannot answer for never reorders the diagnostics.
+  const evidenceItems = [
+    ...authoredNodes.map((node, index) => ({ item: node, index, collection, kind: 'node' })),
+    ...evidenceRelationships(diagramType, diagram),
+  ];
   const citedObjects = new Map();
-  for (const [nodeIndex, node] of authoredNodes.entries()) {
+  for (const { item: node, index: nodeIndex, collection: itemCollection } of evidenceItems) {
     if (!Array.isArray(node.sources) || node.sources.length === 0) continue;
     for (const [sourceIndex, authored] of node.sources.entries()) {
-      const at = `/${collection}/${nodeIndex}/sources/${sourceIndex}`;
+      const at = `/${itemCollection}/${nodeIndex}/sources/${sourceIndex}`;
       let sourcePath;
       try {
         sourcePath = withDiagnosticRecordingSuppressed(() => verifiedSourcePath(authored.path, `${at}/path`));
@@ -331,19 +348,22 @@ export function verifyRepositoryEvidence(diagramType, diagram, repoRootInput) {
   const prefetchedBlobs = prefetchBlobs(realRoot, citedObjects);
 
   const nodes = Object.create(null);
+  const relationships = Object.create(null);
   const sourceDiagnostics = [];
   let referenceCount = 0;
-  for (const [nodeIndex, node] of authoredNodes.entries()) {
+  for (const { item: node, index: nodeIndex, collection: itemCollection, kind } of evidenceItems) {
     if (!Array.isArray(node.sources) || node.sources.length === 0) continue;
     // `componentId` shipped with the architecture-only path; keep it beside the
     // type-neutral `nodeId` so existing agent handling stays valid.
-    const nodeSubject = collection === 'components'
-      ? { diagramType, collection, nodeId: node.id, componentId: node.id }
-      : { diagramType, collection, nodeId: node.id };
+    const nodeSubject = kind === 'relationship'
+      ? { diagramType, collection: itemCollection, relationshipId: node.id }
+      : collection === 'components'
+        ? { diagramType, collection, nodeId: node.id, componentId: node.id }
+        : { diagramType, collection, nodeId: node.id };
     const verified = [];
     const revision = nodeRevision(node);
     for (const [sourceIndex, authored] of node.sources.entries()) {
-      const at = `/${collection}/${nodeIndex}/sources/${sourceIndex}`;
+      const at = `/${itemCollection}/${nodeIndex}/sources/${sourceIndex}`;
       const where = `${at}/path`;
       try {
         const source = {
@@ -444,7 +464,8 @@ export function verifyRepositoryEvidence(diagramType, diagram, repoRootInput) {
         }
       }
     }
-    nodes[node.id] = verified;
+    if (kind === 'relationship') relationships[node.id] = verified;
+    else nodes[node.id] = verified;
   }
   if (sourceDiagnostics.length) {
     throwDiagnosticError(sourceDiagnostics[0].message, sourceDiagnostics);
@@ -469,5 +490,6 @@ export function verifyRepositoryEvidence(diagramType, diagram, repoRootInput) {
     },
     referenceCount,
     nodes,
+    ...(Object.keys(relationships).length ? { relationships } : {}),
   };
 }

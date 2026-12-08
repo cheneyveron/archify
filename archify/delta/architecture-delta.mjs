@@ -182,14 +182,16 @@ function fieldChanges(before, after, groups) {
   return { classifications: sorted(classifications), changedFields: sorted(changedFields) };
 }
 
+// Fork (atlas phase 1): reader `body` is authored meaning; connection
+// explanation/body/sources count as semantic so the receipt shape is unchanged.
 const COMPONENT_FIELDS = {
-  semantic: ['type', 'label', 'sublabel', 'tag', 'brand', 'icon', 'explanation', 'href', 'drilldowns', 'change', 'emphasis'],
+  semantic: ['type', 'label', 'sublabel', 'tag', 'brand', 'icon', 'explanation', 'href', 'drilldowns', 'change', 'emphasis', 'body'],
   evidence: ['sources'],
   geometry: ['row', 'col', 'pos', 'size'],
 };
 const CONNECTION_FIELDS = {
   topology: ['from', 'to'],
-  semantic: ['label', 'variant', 'change', 'emphasis'],
+  semantic: ['label', 'variant', 'change', 'emphasis', 'explanation', 'body', 'sources'],
   geometry: ['fromSide', 'toSide', 'route', 'via', 'labelAt', 'labelDx', 'labelDy', 'labelSegment', 'width'],
 };
 const BOUNDARY_FIELDS = { scope: ['wraps'], geometry: ['pad'], semantic: ['change', 'emphasis'] };

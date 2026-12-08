@@ -10,7 +10,7 @@ if (sameEntry(process.argv[1], fileURLToPath(import.meta.url)).status === 'match
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
   const layoutJsonMode = process.argv.includes('--layout-json');
   const cliArgs = process.argv.filter((arg) => arg !== '--layout-json');
-  const { diagram: arch, template, outPath, sourceEvidence } = await loadDiagramWithBrandMarks({
+  const { diagram: arch, template, outPath, sourceEvidence, readerDocuments } = await loadDiagramWithBrandMarks({
     rendererDir: __dirname,
     diagramType: 'architecture',
     defaultExample: 'web-app.architecture.json',
@@ -49,6 +49,7 @@ if (sameEntry(process.argv[1], fileURLToPath(import.meta.url)).status === 'match
       cards: arch.cards,
       sourceEvidence,
       diagram: arch,
+      readerDocuments,
       layoutReport: buildLayoutReport,
     });
   }

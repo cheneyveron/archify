@@ -19,6 +19,9 @@ import {
 import { registerLocale, localeDiagnostics } from './i18n.mjs';
 import { prepareDiagramBrandMarks } from './brand-marks.mjs';
 import { collectExplanations, collectPayloads, validateCrossCollectionContracts } from './diagram-semantics.mjs';
+// Fork (atlas phase 1): optional reader documents (see docs/fork/atlas-design.md).
+import { loadReaderDocuments, readerBaseDirectory, validateReaderIdentity } from './atlas/document-bodies.mjs';
+import { injectReaderAddon, needsReaderAddon } from './atlas/reader-addon.mjs';
 
 // Preserve the original module entry point for programmatic renderer callers.
 export * from './svg-semantics.mjs';
@@ -86,8 +89,10 @@ export function loadDiagram({
   validateSchema(diagramType, diagram);
   applyLocaleTranslations(diagramType, diagram);
   validateCrossCollectionContracts(diagramType, diagram);
+  validateReaderIdentity(diagramType, diagram);
   validateEngineeringProfile(diagramType, diagram);
   const sourceEvidence = verifyRepositoryEvidence(diagramType, diagram, process.env.ARCHIFY_REPO_ROOT);
+  const readerDocuments = loadReaderDocuments(diagramType, diagram, { baseDir: readerBaseDirectory(inputPath) });
   const template = fs.readFileSync(path.join(skillRoot, 'assets/template.html'), 'utf8').replace('</head>', `${softwareNoticesHtml}\n</head>`);
   const outputRequest = {
     requestedOutput: argv[3],
@@ -103,7 +108,7 @@ export function loadDiagram({
     throwOutputError(error, path.resolve(cwd, outputRequest.requestedOutput || outputRequest.authoredOutput || outputRequest.defaultOutput));
   }
   outputPathGuards.set(outPath, outputRequest);
-  return { diagram, template, outPath, sourceEvidence };
+  return { diagram, template, outPath, sourceEvidence, readerDocuments };
 }
 
 // Brand URL capture is the only asynchronous authoring step. Typed renderers
@@ -234,8 +239,8 @@ function stageRenderedHtml(outputPath, html, mode) {
   throw error;
 }
 
-export function renderDiagramHtml({ template, diagramType, meta, svg, cards, sourceEvidence = null, diagram = null }) {
-  return applyTemplate(template, {
+export function renderDiagramHtml({ template, diagramType, meta, svg, cards, sourceEvidence = null, diagram = null, readerDocuments = null }) {
+  const html = applyTemplate(template, {
     title: meta.title,
     subtitle: meta.subtitle,
     svg,
@@ -247,6 +252,11 @@ export function renderDiagramHtml({ template, diagramType, meta, svg, cards, sou
     sourceEvidence,
     explanations: diagram ? collectExplanations(diagramType, diagram) : null,
     payloads: diagram ? collectPayloads(diagramType, diagram) : null,
+  });
+  return injectReaderAddon(html, {
+    documents: readerDocuments,
+    locale: meta.locale,
+    force: needsReaderAddon(diagramType, diagram, readerDocuments),
   });
 }
 
