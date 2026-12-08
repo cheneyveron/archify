@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Support Chat Reader Documents",
+    "output": "atlas-reader-rendered.html",
+    "quality_profile": "showcase"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "web", "type": "frontend", "label": "Web Client", "sublabel": "React SPA", "body": "atlas-reader/web.md" },
+    { "id": "gateway", "type": "backend", "label": "API Gateway", "sublabel": "HTTPS + WebSocket", "explanation": "Terminates TLS, authenticates sessions and fans chat traffic out to the chat service.", "body": "atlas-reader/gateway.md" },
+    {
+      "id": "chat",
+      "type": "backend",
+      "label": "Chat Service",
+      "sublabel": "conversations",
+      "body": [
+        { "title": "Interface", "path": "atlas-reader/chat.md" },
+        { "title": "Runbook", "path": "atlas-reader/chat-runbook.md" }
+      ]
+    },
+    { "id": "store", "type": "database", "label": "PostgreSQL", "sublabel": "messages", "body": "atlas-reader/store.md" },
+    { "id": "queue", "type": "messagebus", "label": "Event Bus", "sublabel": "message.created" },
+    { "id": "notifier", "type": "backend", "label": "Notifier", "sublabel": "push + email" }
+  ],
+  "connections": [
+    { "id": "web-gateway", "from": "web", "to": "gateway", "label": "WebSocket", "explanation": "One long-lived socket per signed-in tab. The gateway sends heartbeats every 25 seconds and the client reconnects with exponential backoff." },
+    { "id": "gateway-chat", "from": "gateway", "to": "chat", "label": "gRPC", "explanation": "Unary calls for history and streaming calls for live delivery.", "body": "atlas-reader/gateway-chat.md" },
+    { "id": "chat-store", "from": "chat", "to": "store", "label": "SQL" },
+    { "id": "chat-queue", "from": "chat", "to": "queue", "label": "publish", "variant": "dashed" },
+    { "id": "queue-notifier", "from": "queue", "to": "notifier", "label": "consume", "variant": "dashed" }
+  ]
+}
