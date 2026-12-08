@@ -163,7 +163,7 @@ function plainExplanation(value) {
  * Every failure is collected and thrown together as diagnostics with stable
  * `reader-docs/*` codes.
  */
-export function loadReaderDocuments(diagramType, diagram, { baseDir }) {
+export function loadReaderDocuments(diagramType, diagram, { baseDir, resolveLink = null }) {
   const collections = READER_COLLECTIONS[diagramType];
   if (!collections) return null;
   const nodes = Array.isArray(diagram?.[collections.nodes]) ? diagram[collections.nodes] : [];
@@ -182,9 +182,20 @@ export function loadReaderDocuments(diagramType, diagram, { baseDir }) {
         loaded = readBodyFile(baseDir, entry.path, entry.pointer);
         if (!loaded.diagnostic) {
           totalBytes += loaded.bytes;
-          const rendered = renderMarkdown(loaded.markdown);
+          const rendered = renderMarkdown(loaded.markdown, { resolveLink });
           loaded = { ...loaded, ...rendered };
           for (const link of rendered.links) {
+            if (link.kind === 'diagram-node' || link.kind === 'entity') {
+              // Fork (atlas phase 2): only an atlas build can resolve these.
+              if (link.atlas && !link.resolved) {
+                const what = link.kind === 'entity' ? `entity ${JSON.stringify(link.entity)}` : `node ${JSON.stringify(link.id)} in diagram ${JSON.stringify(link.diagram)}`;
+                diagnostics.push(bodyDiagnostic('reader-docs/unknown-link-target',
+                  `${entry.pointer} ${JSON.stringify(entry.path)} links to ${link.raw}, but the atlas has no ${what}.`,
+                  entry.pointer, { path: entry.path, link: link.raw, kind: link.kind, ...(link.diagram ? { diagram: link.diagram, id: link.id } : { entity: link.entity }) },
+                  link.kind === 'entity' ? 'set that entity on a component of an atlas diagram, or fix the link' : 'use an atlas diagram id (its output file name without .html) and an existing component id'));
+              }
+              continue;
+            }
             const known = link.kind === 'node' ? nodeIds.has(link.id) : link.kind === 'relation' ? relationshipIds.has(link.id) : true;
             if (!known) {
               diagnostics.push(bodyDiagnostic('reader-docs/unknown-link-target',

@@ -22,6 +22,8 @@ import { collectExplanations, collectPayloads, validateCrossCollectionContracts 
 // Fork (atlas phase 1): optional reader documents (see docs/fork/atlas-design.md).
 import { loadReaderDocuments, readerBaseDirectory, validateReaderIdentity } from './atlas/document-bodies.mjs';
 import { injectReaderAddon, needsReaderAddon } from './atlas/reader-addon.mjs';
+// Fork (atlas phase 2): set only by `archify atlas build`.
+import { atlasLinkResolver, atlasPagePayload, readAtlasContext } from './atlas/atlas-context.mjs';
 
 // Preserve the original module entry point for programmatic renderer callers.
 export * from './svg-semantics.mjs';
@@ -92,7 +94,17 @@ export function loadDiagram({
   validateReaderIdentity(diagramType, diagram);
   validateEngineeringProfile(diagramType, diagram);
   const sourceEvidence = verifyRepositoryEvidence(diagramType, diagram, process.env.ARCHIFY_REPO_ROOT);
-  const readerDocuments = loadReaderDocuments(diagramType, diagram, { baseDir: readerBaseDirectory(inputPath) });
+  const atlas = readAtlasContext(diagramType);
+  let readerDocuments = loadReaderDocuments(diagramType, diagram, {
+    baseDir: readerBaseDirectory(inputPath),
+    resolveLink: atlas ? atlasLinkResolver(atlas, diagram) : null,
+  });
+  if (atlas) {
+    readerDocuments = {
+      ...(readerDocuments || { schemaVersion: 1, nodes: {}, relationships: {} }),
+      atlas: atlasPagePayload(atlas, diagram),
+    };
+  }
   const template = fs.readFileSync(path.join(skillRoot, 'assets/template.html'), 'utf8').replace('</head>', `${softwareNoticesHtml}\n</head>`);
   const outputRequest = {
     requestedOutput: argv[3],

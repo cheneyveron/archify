@@ -10,7 +10,9 @@
 // Safety contract: every authored character reaches the page through
 // escapeHtml. Raw HTML is never interpreted. A link becomes an anchor only for
 // http(s) URLs (new tab, no opener/referrer) and for the in-diagram
-// `#node:<id>` / `#relation:<id>` conventions, which the caller resolves.
+// `#node:<id>` / `#relation:<id>` conventions, which the caller resolves, and
+// (atlas phase 2) for `#node:<diagram>/<id>` / `#entity:<id>` when the caller
+// passes a resolveLink() that maps them to a sibling page of the atlas.
 // Every other destination (relative files, javascript:, data:, mailto:, page
 // anchors) renders as inert text so the page can never carry a broken or
 // dangerous link. Images render as their alt text; nothing is fetched.
@@ -19,6 +21,7 @@ const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
 export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 
 const IDENTIFIER = /^[A-Za-z][A-Za-z0-9_-]*$/;
+const ENTITY = /^[A-Za-z][A-Za-z0-9_.-]*$/;
 const MAX_NESTING = 8;
 
 /** Classifies a link destination. Returns null for every unsupported target. */
@@ -36,6 +39,12 @@ export function classifyLink(href) {
   }
   const node = value.match(/^#node:(.+)$/);
   if (node && IDENTIFIER.test(node[1])) return { kind: 'node', id: node[1] };
+  // Fork (atlas phase 2): cross-diagram targets, resolved by the caller
+  // against the atlas (see renderers/shared/atlas/atlas-context.mjs).
+  const remote = node && node[1].match(/^([A-Za-z0-9][A-Za-z0-9._-]*)\/(.+)$/);
+  if (remote && IDENTIFIER.test(remote[2])) return { kind: 'diagram-node', diagram: remote[1], id: remote[2] };
+  const entity = value.match(/^#entity:(.+)$/);
+  if (entity && ENTITY.test(entity[1])) return { kind: 'entity', entity: entity[1] };
   const relation = value.match(/^#relation:(.+)$/);
   if (relation && IDENTIFIER.test(relation[1])) return { kind: 'relation', id: relation[1] };
   return null;
@@ -87,9 +96,20 @@ function linkDestination(raw) {
 
 function renderLink(innerHtml, href, context) {
   const target = classifyLink(href);
-  if (target) context.links.push({ ...target, raw: href });
-  else context.links.push({ kind: 'inert', raw: href });
-  if (!target) return `<span class="atlas-md-inert-link">${innerHtml}</span>`;
+  if (!target) {
+    context.links.push({ kind: 'inert', raw: href });
+    return `<span class="atlas-md-inert-link">${innerHtml}</span>`;
+  }
+  if (target.kind === 'diagram-node' || target.kind === 'entity') {
+    // Without an atlas resolver (a standalone render) these stay inert text;
+    // inside an atlas build an unresolved target is a build error.
+    const resolved = context.resolveLink ? context.resolveLink(target) : null;
+    context.links.push({ ...target, raw: href, resolved: Boolean(resolved), atlas: Boolean(context.resolveLink) });
+    if (!resolved) return `<span class="atlas-md-inert-link">${innerHtml}</span>`;
+    if (resolved.local) return `<a href="#" data-atlas-node="${escapeHtml(resolved.id)}">${innerHtml}</a>`;
+    return `<a href="${escapeHtml(`${resolved.href}#focus=${encodeURIComponent(resolved.id)}`)}" data-atlas-goto="${escapeHtml(resolved.href)}" data-atlas-goto-node="${escapeHtml(resolved.id)}">${innerHtml}</a>`;
+  }
+  context.links.push({ ...target, raw: href });
   if (target.kind === 'web') {
     return `<a href="${escapeHtml(target.href)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${innerHtml}</a>`;
   }
@@ -424,8 +444,8 @@ function renderList(lines, start, context, depth) {
  * Returns { html, links } where links lists every authored link destination
  * with its classification so callers can validate in-diagram references.
  */
-export function renderMarkdown(source) {
-  const context = { links: [] };
+export function renderMarkdown(source, { resolveLink = null } = {}) {
+  const context = { links: [], resolveLink };
   const text = String(source ?? '').replace(/^﻿/, '').replace(/\r\n?/g, '\n');
   const lines = text.split('\n').map(expandTabs);
   const html = renderBlocks(lines, context);

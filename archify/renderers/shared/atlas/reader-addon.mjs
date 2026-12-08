@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveLocale } from '../i18n.mjs';
 import { READER_DATA_ID } from './document-bodies.mjs';
+import { ATLAS_DATA_ID } from './atlas-context.mjs';
 
 const assetsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../assets');
 let cachedAssets = null;
@@ -18,6 +19,8 @@ function assets() {
   cachedAssets ??= {
     css: fs.readFileSync(path.join(assetsDir, 'atlas-reader.css'), 'utf8'),
     js: fs.readFileSync(path.join(assetsDir, 'atlas-reader.js'), 'utf8'),
+    atlasCss: fs.readFileSync(path.join(assetsDir, 'atlas-facets.css'), 'utf8'),
+    atlasJs: fs.readFileSync(path.join(assetsDir, 'atlas-facets.js'), 'utf8'),
   };
   return cachedAssets;
 }
@@ -36,6 +39,33 @@ const LABELS = {
     relationship: '連線', node: '元件', verified: '已核對的原始碼', sections: '章節',
   },
 };
+
+// Fork (atlas phase 2): facet switcher and "other facets" Passport block.
+const ATLAS_LABELS = {
+  en: {
+    facets: 'Facets', diagrams: 'Diagrams in this facet', otherFacets: 'Other facets', sameEntity: 'Same entity',
+    current: 'current', here: 'on this page', notDrawn: 'not drawn', entry: 'entry',
+  },
+  'zh-CN': {
+    facets: '侧面', diagrams: '本侧面的图', otherFacets: '其它侧面', sameEntity: '同一实体',
+    current: '当前', here: '本页', notDrawn: '未出现在任何图中', entry: '入口',
+  },
+  'zh-TW': {
+    facets: '側面', diagrams: '本側面的圖', otherFacets: '其它側面', sameEntity: '同一實體',
+    current: '目前', here: '本頁', notDrawn: '未出現在任何圖中', entry: '入口',
+  },
+};
+
+function localeKey(locale) {
+  const resolved = resolveLocale(locale);
+  if (LABELS[resolved]) return resolved;
+  const lower = String(locale || '').toLowerCase();
+  return lower.startsWith('zh-t') || lower === 'zh-hk' || lower === 'zh-mo' ? 'zh-TW' : lower.startsWith('zh') ? 'zh-CN' : 'en';
+}
+
+export function atlasLabels(locale) {
+  return ATLAS_LABELS[localeKey(locale)];
+}
 
 export function readerLabels(locale) {
   const resolved = resolveLocale(locale);
@@ -68,14 +98,16 @@ export function needsReaderAddon(diagramType, diagram, documents) {
 export function injectReaderAddon(html, { documents, locale, force = false }) {
   if (!documents && !force) return html;
   const labels = readerLabels(locale);
-  const payload = { ...(documents || { schemaVersion: 1, nodes: {}, relationships: {} }), labels };
-  const { css, js } = assets();
+  const { atlas = null, ...readerDocuments } = documents || { schemaVersion: 1, nodes: {}, relationships: {} };
+  const payload = { ...readerDocuments, labels };
+  const { css, js, atlasCss, atlasJs } = assets();
   const headIndex = html.indexOf('</head>');
   const bodyIndex = html.lastIndexOf('</body>');
   if (headIndex === -1 || bodyIndex === -1 || bodyIndex < headIndex) {
     throw new Error('reader documents: page is missing </head> or </body>');
   }
-  const style = `  <style id="archify-atlas-reader-style">\n${css}  </style>\n`;
+  const style = `  <style id="archify-atlas-reader-style">\n${css}  </style>\n`
+    + (atlas ? `  <style id="archify-atlas-facets-style">\n${atlasCss}  </style>\n` : '');
   const drawer = [
     `  <script id="${READER_DATA_ID}" type="application/json">${serializeScriptJson(payload)}</script>`,
     '  <aside class="atlas-reader no-print" id="atlas-reader" hidden role="dialog" aria-modal="false" aria-labelledby="atlas-reader-title">',
@@ -87,6 +119,10 @@ export function injectReaderAddon(html, { documents, locale, force = false }) {
     '    <div class="atlas-reader-body" id="atlas-reader-body" tabindex="0" aria-labelledby="atlas-reader-title"></div>',
     '  </aside>',
     `  <script id="archify-atlas-reader-script">\n${js}  </script>`,
+    ...(atlas ? [
+      `  <script id="${ATLAS_DATA_ID}" type="application/json">${serializeScriptJson({ ...atlas, labels: atlasLabels(locale) })}</script>`,
+      `  <script id="archify-atlas-facets-script">\n${atlasJs}  </script>`,
+    ] : []),
     '',
   ].join('\n');
   return html.slice(0, headIndex) + style + html.slice(headIndex, bodyIndex) + drawer + html.slice(bodyIndex);

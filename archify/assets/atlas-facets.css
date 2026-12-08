@@ -1,0 +1,124 @@
+/* Fork (atlas phase 2): facet switcher and the Passport "other facets"
+   block. Injected only into pages built by `archify atlas build`. Colours come
+   from the template's theme variables so light/dark and presets follow. */
+.atlas-facets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  margin: 0 0 0.75rem;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+.atlas-facets-title {
+  color: var(--text-faint);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.atlas-facets-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border: 1px solid var(--toolbar-border);
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+}
+.atlas-facet {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.9rem;
+  padding: 0.25rem 0.8rem;
+  border-radius: 0.45rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.atlas-facet:hover { color: var(--text); background: color-mix(in srgb, var(--backend-stroke) 10%, transparent); }
+.atlas-facet:focus-visible { outline: 2px solid color-mix(in srgb, var(--backend-stroke) 60%, transparent); outline-offset: 1px; }
+.atlas-facet.is-current {
+  color: var(--text);
+  background: color-mix(in srgb, var(--backend-stroke) 22%, var(--panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--backend-stroke) 55%, transparent);
+}
+.atlas-facet-diagrams {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  flex-basis: 100%;
+}
+.atlas-facet-diagram {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--toolbar-border) 86%, transparent);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.atlas-facet-diagram small {
+  color: var(--text-faint);
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.atlas-facet-diagram:hover { color: var(--text); border-color: color-mix(in srgb, var(--backend-stroke) 42%, var(--toolbar-border)); }
+.atlas-facet-diagram:focus-visible { outline: 2px solid color-mix(in srgb, var(--backend-stroke) 55%, transparent); outline-offset: 1px; }
+.atlas-facet-diagram.is-current {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--backend-stroke) 60%, var(--toolbar-border));
+  background: color-mix(in srgb, var(--backend-stroke) 14%, transparent);
+}
+html[data-embed="true"] .atlas-facets { display: none; }
+@media (max-width: 760px) {
+  .atlas-facets { gap: 0.35rem; }
+  .atlas-facets-tabs { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
+  .atlas-facet { padding: 0.25rem 0.6rem; }
+  .atlas-facet-diagrams { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 0.1rem; }
+}
+
+.atlas-crossref[hidden], .atlas-crossref [hidden] { display: none !important; }
+.atlas-crossref { display: grid; gap: 0.4rem; }
+.atlas-crossref > .semantic-passport-drilldowns-label { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+.atlas-crossref-entity {
+  color: var(--text-faint);
+  font-size: 0.5625rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+.atlas-crossref-group { display: grid; gap: 0.25rem; }
+.atlas-crossref-kind {
+  color: var(--backend-stroke);
+  font-size: 0.5625rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.atlas-crossref .semantic-passport-drilldowns-list {
+  max-height: min(12rem, 32vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.atlas-crossref-link small { text-transform: none; letter-spacing: 0; text-align: right; overflow-wrap: anywhere; }
+.atlas-crossref-link span { overflow-wrap: anywhere; }
+.atlas-crossref-missing { color: var(--text-faint); font-size: 0.625rem; }
+@media print { .atlas-facets, .atlas-crossref { display: none !important; } }
+/* Cross-diagram Markdown links leave the page: mark them. */
+.atlas-md a[data-atlas-goto]::after { content: "\2197"; margin-left: 0.12em; font-size: 0.8em; opacity: 0.7; }
+/* On narrow screens the Passport is taller than the stage; the "other facets"
+   block sits low in it, so let the Passport scroll instead of clipping. */
+@media (max-width: 760px) {
+  .focus-chip { max-height: calc(100% - 1rem); overflow-y: auto; overscroll-behavior: contain; }
+}
