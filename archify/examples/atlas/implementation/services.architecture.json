@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "实现 · 服务与接口",
+    "subtitle": "服务、客户端与它们之间的调用",
+    "locale": "zh-CN",
+    "output": "impl-services.html"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "web", "entity": "web-client", "type": "frontend", "label": "Web 客户端", "sublabel": "React SPA" },
+    { "id": "gateway", "entity": "gateway", "type": "backend", "label": "API 网关", "sublabel": "HTTPS + WebSocket", "body": "docs/gateway.md" },
+    {
+      "id": "chat",
+      "entity": "chat-service",
+      "type": "backend",
+      "label": "Chat 服务",
+      "sublabel": "会话与消息",
+      "drilldowns": [{ "href": "impl-chat.html", "label": "Chat 服务内部" }],
+      "body": [
+        { "title": "接口", "path": "docs/chat-api.md" },
+        { "title": "运维", "path": "docs/chat-runbook.md" }
+      ]
+    },
+    { "id": "store", "entity": "message-store", "type": "database", "label": "PostgreSQL", "sublabel": "messages", "explanation": "单主库 + 一个只读副本；按会话 id 分区。" },
+    { "id": "bus", "entity": "event-bus", "type": "messagebus", "label": "事件总线", "sublabel": "message.created" },
+    { "id": "notifier", "entity": "notifier", "type": "backend", "label": "通知服务", "sublabel": "push + email" }
+  ],
+  "connections": [
+    { "id": "web-gateway", "from": "web", "to": "gateway", "label": "WebSocket", "explanation": "每个已登录标签页一条长连接；网关每 25 秒发心跳，客户端指数退避重连。" },
+    { "id": "gateway-chat", "from": "gateway", "to": "chat", "label": "gRPC", "body": "docs/gateway-chat.md" },
+    { "id": "chat-store", "from": "chat", "to": "store", "label": "SQL" },
+    { "id": "chat-bus", "from": "chat", "to": "bus", "label": "publish", "variant": "dashed" },
+    { "id": "bus-notifier", "from": "bus", "to": "notifier", "label": "consume", "variant": "dashed" }
+  ]
+}

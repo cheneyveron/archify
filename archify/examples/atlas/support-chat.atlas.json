@@ -1,0 +1,50 @@
+{
+  "$schema": "../../schemas/atlas.schema.json",
+  "schema_version": 1,
+  "kind": "atlas",
+  "meta": {
+    "title": "客服聊天 · 架构图集",
+    "subtitle": "设计、实现、部署三个侧面",
+    "locale": "zh-CN"
+  },
+  "facets": [
+    {
+      "id": "design",
+      "label": "设计",
+      "description": "能力、目标与约束",
+      "entry": "design/capabilities.architecture.json"
+    },
+    {
+      "id": "implementation",
+      "label": "实现",
+      "description": "服务、模块与接口",
+      "entry": "implementation/services.architecture.json",
+      "diagrams": ["implementation/chat-internals.architecture.json"]
+    },
+    {
+      "id": "deployment",
+      "label": "部署",
+      "description": "主机、容器与网络",
+      "entry": "deployment/cluster.architecture.json"
+    }
+  ],
+  "relation_kinds": [
+    { "id": "realizes", "label": "实现", "inverse_label": "由以下实现" },
+    { "id": "runs_on", "label": "部署于", "inverse_label": "承载" }
+  ],
+  "relations": [
+    { "from": "gateway", "to": "cap-identity", "kind": "realizes" },
+    { "from": "gateway", "to": "cap-conversation", "kind": "realizes" },
+    { "from": "chat-service", "to": "cap-conversation", "kind": "realizes" },
+    { "from": "chat-service", "to": "cap-history", "kind": "realizes" },
+    { "from": "message-store", "to": "cap-history", "kind": "realizes" },
+    { "from": "notifier", "to": "cap-notify", "kind": "realizes" },
+    { "from": "web-client", "to": "cap-conversation", "kind": "realizes" },
+    { "from": "gateway", "to": "gateway-pod", "kind": "runs_on" },
+    { "from": "chat-service", "to": "chat-pod", "kind": "runs_on" },
+    { "from": "notifier", "to": "notifier-pod", "kind": "runs_on" },
+    { "from": "message-store", "to": "pg-primary", "kind": "runs_on" },
+    { "from": "event-bus", "to": "nats", "kind": "runs_on" },
+    { "from": "web-client", "to": "cdn", "kind": "runs_on" }
+  ]
+}

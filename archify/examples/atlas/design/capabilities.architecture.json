@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "设计 · 能力与约束",
+    "subtitle": "客服聊天需要提供哪些能力，彼此如何取舍",
+    "locale": "zh-CN",
+    "output": "design-capabilities.html"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "identity", "entity": "cap-identity", "type": "security", "label": "身份与会话", "sublabel": "谁在说话", "body": "docs/identity.md" },
+    { "id": "conversation", "entity": "cap-conversation", "type": "backend", "label": "实时对话", "sublabel": "双向、低延迟", "body": "docs/conversation.md" },
+    { "id": "history", "entity": "cap-history", "type": "database", "label": "消息历史", "sublabel": "可追溯、可检索", "explanation": "所有消息至少保留 400 天，客服可按会话检索。" },
+    { "id": "notify", "entity": "cap-notify", "type": "messagebus", "label": "离线通知", "sublabel": "推送 + 邮件" },
+    { "id": "latency", "type": "external", "label": "目标：首条回显 < 200ms", "sublabel": "约束", "explanation": "从用户按下发送到自己看到回显的 p95 延迟。决定了对话链路不能同步写历史。" }
+  ],
+  "connections": [
+    { "id": "conversation-identity", "from": "conversation", "to": "identity", "label": "依赖" },
+    { "id": "conversation-history", "from": "conversation", "to": "history", "label": "异步写入", "explanation": "为满足延迟目标，对话先回显再落库；落库失败由 outbox 重试，不阻塞发送。" },
+    { "id": "conversation-notify", "from": "conversation", "to": "notify", "label": "对方离线时", "variant": "dashed" },
+    { "id": "latency-conversation", "from": "latency", "to": "conversation", "label": "约束", "variant": "dashed" }
+  ]
+}

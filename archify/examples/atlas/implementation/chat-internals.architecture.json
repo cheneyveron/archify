@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "实现 · Chat 服务内部",
+    "subtitle": "从 Chat 服务下钻",
+    "locale": "zh-CN",
+    "output": "impl-chat.html",
+    "parentHref": "impl-services.html"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "api", "type": "backend", "label": "gRPC 接口层", "sublabel": "ChatService", "explanation": "鉴权后的请求入口，只做参数校验与路由。" },
+    { "id": "send", "type": "backend", "label": "发送用例", "sublabel": "SendMessage", "body": "docs/send-use-case.md" },
+    { "id": "outbox", "type": "messagebus", "label": "Outbox 表", "sublabel": "事务内写入", "explanation": "与消息同事务写入，后台转发到事件总线。" },
+    { "id": "store", "entity": "message-store", "type": "database", "label": "PostgreSQL", "sublabel": "messages + outbox" }
+  ],
+  "connections": [
+    { "id": "api-send", "from": "api", "to": "send", "label": "调用" },
+    { "id": "send-store", "from": "send", "to": "store", "label": "INSERT" },
+    { "id": "send-outbox", "from": "send", "to": "outbox", "label": "同事务" }
+  ]
+}

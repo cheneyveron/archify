@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "部署 · 集群与网络",
+    "subtitle": "容器、主机、端口与数据卷",
+    "locale": "zh-CN",
+    "output": "deploy-cluster.html"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "cdn", "entity": "cdn", "type": "cloud", "label": "CDN", "sublabel": "静态资源" },
+    { "id": "lb", "type": "security", "label": "边缘负载均衡", "sublabel": ":443 TLS", "explanation": "终止 TLS，按路径把 /ws 与 /api 转发到网关容器。" },
+    { "id": "gateway-pod", "entity": "gateway-pod", "type": "backend", "label": "gateway 容器", "sublabel": "2 副本 · :8080", "body": "docs/gateway-pod.md" },
+    { "id": "chat-pod", "entity": "chat-pod", "type": "backend", "label": "chat 容器", "sublabel": "3 副本 · :9090" },
+    { "id": "notifier-pod", "entity": "notifier-pod", "type": "backend", "label": "notifier 容器", "sublabel": "1 副本" },
+    { "id": "nats", "entity": "nats", "type": "messagebus", "label": "NATS", "sublabel": ":4222" },
+    { "id": "pg", "entity": "pg-primary", "type": "database", "label": "pg-primary 主机", "sublabel": "/data/pg 数据卷 · :5432" }
+  ],
+  "connections": [
+    { "id": "lb-gateway", "from": "lb", "to": "gateway-pod", "label": ":8080" },
+    { "id": "gateway-chat", "from": "gateway-pod", "to": "chat-pod", "label": ":9090 gRPC" },
+    { "id": "chat-pg", "from": "chat-pod", "to": "pg", "label": ":5432" },
+    { "id": "chat-nats", "from": "chat-pod", "to": "nats", "label": ":4222", "variant": "dashed" },
+    { "id": "nats-notifier", "from": "nats", "to": "notifier-pod", "label": "subscribe", "variant": "dashed" }
+  ]
+}
