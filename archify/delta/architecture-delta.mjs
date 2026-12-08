@@ -197,6 +197,8 @@ const CONNECTION_FIELDS = {
   geometry: ['fromSide', 'toSide', 'route', 'via', 'labelAt', 'labelDx', 'labelDy', 'labelSegment', 'width'],
 };
 const BOUNDARY_FIELDS = { scope: ['wraps'], geometry: ['pad'], semantic: ['change', 'emphasis'] };
+// Fork (atlas diff): `archify atlas diff` classifies fields with the same groups.
+export const ARCHITECTURE_DELTA_FIELD_GROUPS = Object.freeze({ component: COMPONENT_FIELDS, connection: CONNECTION_FIELDS, boundary: BOUNDARY_FIELDS });
 
 function statusFor(classifications, kind) {
   if (classifications.some((value) => ['topology', 'semantic', 'scope'].includes(value))) return 'changed';
