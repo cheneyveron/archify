@@ -229,6 +229,13 @@
         }
       ]
     },
+    "atlasEntity": {
+      "description": "Fork (atlas phase 2): global identity shared by nodes in different diagrams of one atlas. Nodes with the same entity are the same thing seen from another facet or zoom level.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    },
     "cards": {
       "type": "array",
       "items": {

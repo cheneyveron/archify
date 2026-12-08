@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tt-a1i/archify/schemas/atlas.schema.json",
+  "title": "Archify Atlas Manifest (fork)",
+  "description": "Fork (atlas phase 2): groups architecture diagrams into ordered facets (for example design, implementation, deployment), declares the vertical relation kinds between facets and the relations between global entities. Nodes in different diagrams that share a component `entity` are the same thing.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "kind", "meta", "facets"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "const": 1 },
+    "kind": { "const": "atlas" },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "locale": { "$ref": "common.schema.json#/$defs/locale" },
+        "out_dir": {
+          "description": "Default output directory, relative to the manifest. `atlas build --out-dir` overrides it.",
+          "$ref": "#/$defs/relativePath"
+        }
+      }
+    },
+    "facets": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "entry"],
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/id" },
+          "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "description": { "type": "string", "maxLength": 240 },
+          "entry": { "$ref": "#/$defs/diagramPath" },
+          "diagrams": {
+            "description": "Other diagrams of the same facet (usually drill-down targets of the entry). The entry is always the first diagram of its facet.",
+            "type": "array",
+            "maxItems": 64,
+            "items": { "$ref": "#/$defs/diagramPath" }
+          }
+        }
+      }
+    },
+    "relation_kinds": {
+      "type": "array",
+      "maxItems": 24,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "inverse_label"],
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/id" },
+          "label": { "description": "Shown on the `from` entity, before the `to` entities (for example \"realizes\").", "type": "string", "minLength": 1, "maxLength": 40 },
+          "inverse_label": { "description": "Shown on the `to` entity, before the `from` entities (for example \"realized by\").", "type": "string", "minLength": 1, "maxLength": 40 }
+        }
+      }
+    },
+    "relations": {
+      "type": "array",
+      "maxItems": 4000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "to", "kind"],
+        "properties": {
+          "from": { "$ref": "common.schema.json#/$defs/atlasEntity" },
+          "to": { "$ref": "common.schema.json#/$defs/atlasEntity" },
+          "kind": { "$ref": "common.schema.json#/$defs/id" },
+          "note": { "type": "string", "maxLength": 240 }
+        }
+      }
+    },
+    "orphan_ignore": {
+      "description": "Markdown files or directories (ending in '/') under the manifest directory that the orphan-document check skips.",
+      "type": "array",
+      "maxItems": 200,
+      "items": { "$ref": "#/$defs/relativePath" }
+    }
+  },
+  "$defs": {
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240,
+      "pattern": "^(?![/\\\\])(?!.*\\\\)(?!(?:.*/)?\\.{1,2}(?:/|$))[^\\u0000-\\u001F]+$"
+    },
+    "diagramPath": {
+      "description": "POSIX path of an architecture diagram JSON relative to the manifest, inside the manifest's directory tree.",
+      "type": "string",
+      "minLength": 19,
+      "maxLength": 240,
+      "pattern": "^(?![/\\\\])(?!.*\\\\)(?!(?:.*/)?\\.{1,2}(?:/|$))[^\\u0000-\\u001F]+\\.architecture\\.json$"
+    }
+  }
+}
