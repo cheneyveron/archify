@@ -23,7 +23,7 @@ import { collectExplanations, collectPayloads, validateCrossCollectionContracts 
 import { loadReaderDocuments, readerBaseDirectory, validateReaderIdentity } from './atlas/document-bodies.mjs';
 import { injectReaderAddon, needsReaderAddon, statusPayload } from './atlas/reader-addon.mjs';
 // Fork (atlas phase 2): set only by `archify atlas build`.
-import { atlasLinkResolver, atlasPagePayload, readAtlasContext } from './atlas/atlas-context.mjs';
+import { atlasDiffPayload, atlasLinkResolver, atlasPagePayload, readAtlasContext } from './atlas/atlas-context.mjs';
 
 // Preserve the original module entry point for programmatic renderer callers.
 export * from './svg-semantics.mjs';
@@ -108,6 +108,8 @@ export function loadDiagram({
     readerDocuments = {
       ...(readerDocuments || { schemaVersion: 1, nodes: {}, relationships: {} }),
       atlas: atlasPagePayload(atlas, diagram),
+      // Fork (atlas diff): present only in `archify atlas diff` builds.
+      ...(atlas.context.diff ? { diff: atlasDiffPayload(atlas) } : {}),
     };
   }
   const template = fs.readFileSync(path.join(skillRoot, 'assets/template.html'), 'utf8').replace('</head>', `${softwareNoticesHtml}\n</head>`);

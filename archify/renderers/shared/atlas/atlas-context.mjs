@@ -178,3 +178,16 @@ export function atlasPagePayload({ context, diagramId }, diagram) {
     maxHops: MAX_FACET_HOPS,
   };
 }
+
+// Fork (atlas diff): the change payload of one page, from the context that
+// `archify atlas diff` writes (`context.diff = { summary, pages }`).
+export const ATLAS_DIFF_DATA_ID = 'archify-atlas-diff-data';
+
+export function atlasDiffPayload({ context, diagramId }) {
+  const diff = context.diff || {};
+  return {
+    schemaVersion: 1,
+    summary: diff.summary || null,
+    page: diff.pages?.[diagramId] || { status: 'unchanged', items: [], bodies: {} },
+  };
+}

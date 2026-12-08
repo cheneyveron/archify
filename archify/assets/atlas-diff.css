@@ -1,0 +1,239 @@
+/* Fork (atlas diff): change review chrome on pages built by `archify atlas diff`.
+   Colours follow the upstream change channels: added = --backend-stroke,
+   modified = --cloud-stroke, removed = --security-stroke (the same variables
+   the template's change marks and change legend use). */
+.atlas-diff-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  margin-left: 0.35rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--cloud-stroke);
+  color: var(--bg);
+  font-size: 0.625rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.atlas-diff-badge-added { background: var(--backend-stroke); }
+.atlas-facet.atlas-diff-changed, .atlas-facet-diagram.atlas-diff-changed { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--cloud-stroke) 70%, transparent); }
+.atlas-diff-entry {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.9rem;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--cloud-stroke) 55%, var(--toolbar-border));
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--cloud-stroke) 12%, var(--panel));
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.atlas-diff-entry:hover { background: color-mix(in srgb, var(--cloud-stroke) 22%, var(--panel)); }
+.atlas-diff-entry:focus-visible { outline: 2px solid color-mix(in srgb, var(--cloud-stroke) 70%, transparent); outline-offset: 1px; }
+.atlas-diff-entry.is-empty .atlas-diff-badge { background: var(--text-faint); }
+
+.atlas-diff-pill {
+  display: inline-block;
+  flex: none;
+  padding: 0.02rem 0.32rem;
+  border: 1px solid currentColor;
+  border-radius: 0.3rem;
+  font-size: 0.5625rem;
+  font-weight: 800;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.atlas-diff-pill-added { color: var(--backend-stroke); background: color-mix(in srgb, var(--backend-stroke) 12%, transparent); }
+.atlas-diff-pill-modified { color: var(--cloud-stroke); background: color-mix(in srgb, var(--cloud-stroke) 12%, transparent); }
+.atlas-diff-pill-removed { color: var(--security-stroke); background: color-mix(in srgb, var(--security-stroke) 12%, transparent); }
+.atlas-diff-pill-renamed, .atlas-diff-pill-layout { color: var(--text-muted); }
+.atlas-diff-muted { color: var(--text-faint); font-size: 0.625rem; }
+
+/* Per-diagram panel */
+.atlas-diff-panel {
+  margin: 0 0 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--cloud-stroke) 40%, var(--toolbar-border));
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--cloud-stroke) 6%, var(--panel));
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  max-width: 100%;
+}
+.atlas-diff-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.7rem;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 0.75rem;
+  list-style: none;
+}
+.atlas-diff-panel-head::-webkit-details-marker { display: none; }
+.atlas-diff-panel-head::before { content: '\25B8'; color: var(--text-faint); font-size: 0.7rem; }
+.atlas-diff-panel[open] > .atlas-diff-panel-head::before { content: '\25BE'; }
+.atlas-diff-count { font: 800 0.6875rem ui-monospace, SFMono-Regular, Menlo, monospace; }
+.atlas-diff-count-added { color: var(--backend-stroke); }
+.atlas-diff-count-modified { color: var(--cloud-stroke); }
+.atlas-diff-count-removed { color: var(--security-stroke); }
+.atlas-diff-panel-body {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.1rem 0.7rem 0.6rem;
+  max-height: min(22rem, 45vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.atlas-diff-panel-meta { display: flex; gap: 0.4rem; align-items: center; color: var(--text-muted); font-size: 0.6875rem; }
+.atlas-diff-panel-kind { color: var(--text-faint); font-size: 0.5625rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.atlas-diff-panel-list, .atlas-diff-panel-docs { list-style: none; margin: 0.2rem 0 0; padding: 0; display: grid; gap: 0.15rem; }
+.atlas-diff-panel-docs { margin-left: 1.4rem; }
+.atlas-diff-panel-row, .atlas-diff-panel-doc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.2rem 0.35rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.6875rem;
+  text-align: left;
+  text-decoration: none;
+}
+button.atlas-diff-panel-row, button.atlas-diff-panel-doc, a.atlas-diff-panel-doc { cursor: pointer; }
+button.atlas-diff-panel-row:hover, button.atlas-diff-panel-doc:hover, a.atlas-diff-panel-doc:hover,
+button.atlas-diff-panel-row:focus-visible, button.atlas-diff-panel-doc:focus-visible { background: color-mix(in srgb, var(--cloud-stroke) 14%, transparent); outline: none; }
+.atlas-diff-panel-label { overflow-wrap: anywhere; }
+.atlas-diff-panel-row small { color: var(--text-faint); font-size: 0.625rem; }
+.atlas-diff-panel-doc code, .atlas-diff-field code, .atlas-diff-list-line code { font: 0.625rem ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-muted); overflow-wrap: anywhere; }
+.atlas-diff-panel-all { justify-self: start; color: var(--text-muted); font-size: 0.6875rem; text-decoration: none; }
+.atlas-diff-panel-all:hover { color: var(--text); }
+
+/* Passport block */
+.atlas-diff-card {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.52rem;
+  padding: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--cloud-stroke) 45%, var(--toolbar-border));
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, var(--cloud-stroke) 8%, var(--panel));
+  max-height: min(16rem, 38vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.atlas-diff-card[hidden] { display: none !important; }
+.atlas-diff-card[data-atlas-diff-change="added"] { border-color: color-mix(in srgb, var(--backend-stroke) 50%, var(--toolbar-border)); background: color-mix(in srgb, var(--backend-stroke) 8%, var(--panel)); }
+.atlas-diff-card[data-atlas-diff-change="removed"] { border-color: color-mix(in srgb, var(--security-stroke) 50%, var(--toolbar-border)); background: color-mix(in srgb, var(--security-stroke) 8%, var(--panel)); }
+.atlas-diff-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.atlas-diff-card-title { color: var(--text-faint); font-size: 0.5rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.atlas-diff-field { display: grid; gap: 0.15rem; }
+.atlas-diff-field-name { color: var(--text-faint); font-size: 0.5625rem; font-weight: 700; }
+.atlas-diff-field-value { color: var(--text); font-size: 0.6875rem; line-height: 1.45; overflow-wrap: anywhere; }
+.atlas-diff-list-line { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 0.3rem; }
+.atlas-diff-list-line > small { grid-column: 2; }
+.atlas-diff-sign { font: 800 0.6875rem ui-monospace, SFMono-Regular, Menlo, monospace; }
+.atlas-diff-sign-add { color: var(--backend-stroke); }
+.atlas-diff-sign-del { color: var(--security-stroke); }
+.atlas-diff-ops { margin: 0; white-space: pre-wrap; color: var(--text-muted); }
+.atlas-diff-arrow { color: var(--text-faint); }
+ins.atlas-diff-value, .atlas-diff-doc-counts ins {
+  color: var(--text);
+  text-decoration: none;
+  background: color-mix(in srgb, var(--backend-stroke) 22%, transparent);
+  border-radius: 0.2rem;
+  padding: 0 0.12rem;
+}
+del.atlas-diff-value, .atlas-diff-doc-counts del {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--security-stroke) 80%, transparent);
+  background: color-mix(in srgb, var(--security-stroke) 16%, transparent);
+  border-radius: 0.2rem;
+  padding: 0 0.12rem;
+}
+.atlas-diff-field-doc {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  align-items: center;
+  padding: 0.15rem 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--cloud-stroke) 45%, transparent);
+  border-radius: 0.35rem;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.625rem;
+  cursor: pointer;
+  text-align: left;
+}
+.atlas-diff-field-doc:hover { background: color-mix(in srgb, var(--cloud-stroke) 14%, transparent); }
+
+/* Reader drawer: document diff */
+.atlas-diff-doc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem; }
+.atlas-diff-doc-counts { display: inline-flex; gap: 0.3rem; font: 700 0.75rem ui-monospace, SFMono-Regular, Menlo, monospace; }
+.atlas-diff-switch {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 0.15rem;
+  border: 1px solid var(--toolbar-border);
+  border-radius: 0.5rem;
+}
+.atlas-diff-switch button {
+  padding: 0.2rem 0.7rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.atlas-diff-switch button[aria-pressed="true"] { color: var(--text); background: color-mix(in srgb, var(--cloud-stroke) 20%, var(--panel)); }
+.atlas-diff-doc[hidden], .atlas-reader-section > .atlas-md[hidden] { display: none !important; }
+.atlas-diff-block.atlas-diff-add, .atlas-diff-line.atlas-diff-add {
+  background: color-mix(in srgb, var(--backend-stroke) 16%, transparent);
+  box-shadow: inset 3px 0 0 var(--backend-stroke);
+}
+.atlas-diff-block.atlas-diff-del, .atlas-diff-line.atlas-diff-del {
+  background: color-mix(in srgb, var(--security-stroke) 13%, transparent);
+  box-shadow: inset 3px 0 0 var(--security-stroke);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--security-stroke) 75%, transparent);
+  color: var(--text-muted);
+}
+.atlas-diff-block.atlas-diff-mod { background: color-mix(in srgb, var(--cloud-stroke) 14%, transparent); box-shadow: inset 3px 0 0 var(--cloud-stroke); }
+.atlas-md .atlas-diff-block { padding-left: 0.5rem; border-radius: 0.2rem; }
+.atlas-md li.atlas-diff-block { padding-left: 0.35rem; }
+.atlas-diff-line { display: inline-block; min-width: 100%; }
+.atlas-diff-fold { margin: 0.4rem 0; }
+.atlas-diff-fold > summary {
+  cursor: pointer;
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  padding: 0.2rem 0.5rem;
+  border: 1px dashed var(--toolbar-border);
+  border-radius: 0.4rem;
+  list-style: none;
+}
+.atlas-diff-fold > summary::-webkit-details-marker { display: none; }
+.atlas-diff-fold[open] > summary { margin-bottom: 0.5rem; }
+.atlas-diff-doc-added { box-shadow: inset 3px 0 0 var(--backend-stroke); padding-left: 0.6rem; }
+
+@media (max-width: 760px) {
+  .atlas-diff-panel-body { max-height: 40vh; }
+  .atlas-diff-switch { margin-left: 0; }
+}
+@media print {
+  .atlas-diff-panel, .atlas-diff-card, .atlas-diff-entry, .atlas-diff-badge { display: none !important; }
+}
