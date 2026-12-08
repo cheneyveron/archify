@@ -258,6 +258,10 @@ async function dispatchCommand(command, args) {
       case 'pr':
         await (await import('../pr/cli.mjs')).commandPr(args, { rejectCliArgument, usage });
         break;
+      case 'atlas':
+        // Fork (atlas phase 2): multi-facet atlas manifests, see docs/fork/atlas-design.md.
+        await (await import('../atlas/cli.mjs')).commandAtlas(args, { rejectCliArgument, usage });
+        break;
       case 'migrate':
         await commandMigrate(args);
         break;
