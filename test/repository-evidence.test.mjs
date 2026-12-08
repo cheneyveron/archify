@@ -735,16 +735,12 @@ test('--repo-root reaches every typed renderer and schema limits evidence shape'
   let result = run(['render', 'workflow', path.join(skillRoot, 'examples', 'agent-tool-call.workflow.json'), workflowOutput, '--repo-root', data.root]);
   assert.equal(result.status, 0, result.stderr);
 
-  data.diagram.components[0].sources = [
-    { path: 'src/router.js' },
-    { path: 'src/router.js' },
-    { path: 'src/router.js' },
-    { path: 'src/router.js' },
-  ];
+  // Fork (atlas): architecture components accept up to eight sources.
+  data.diagram.components[0].sources = Array.from({ length: 9 }, () => ({ path: 'src/router.js' }));
   fs.writeFileSync(data.input, JSON.stringify(data.diagram));
   result = run(['validate', 'architecture', data.input, '--repo-root', data.root]);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /must NOT have more than 3 items/);
+  assert.match(result.stderr, /must NOT have more than 8 items/);
 });
 
 test('live preview forwards repo-root and publishes only verified evidence', { timeout: 20000 }, async () => {

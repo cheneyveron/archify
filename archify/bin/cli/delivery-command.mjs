@@ -57,7 +57,6 @@ import {
   recordDeliveryFailure,
   writeDeliveryFailureReceipt,
 } from './delivery-transaction.mjs';
-import { readerBaseEnv } from '../../renderers/shared/atlas/document-bodies.mjs';
 
 async function commandDeliver(args) {
   await loadSidecarPathRuntime();
@@ -568,7 +567,7 @@ async function commandDeliver(args) {
     const render = runNode([renderer, specificationSnapshotPath, candidatePath], {
       stdio: 'pipe',
       // The page is rendered in staging; paths inside it are written relative to where it is delivered.
-      env: { ...rendererEnv(qualityArgs.quality, repoArgs.repoRoot, true), ...readerBaseEnv(inputPath), ...(preparedBundlePath ? { ARCHIFY_EXPLAINER_PREPARED: preparedBundlePath, ARCHIFY_EXPLAINER_SNAPSHOT_INPUT: inputPath, ARCHIFY_EXPLAINER_PAGE_DIR: path.dirname(outputPath) } : {}) },
+      env: { ...rendererEnv(qualityArgs.quality, repoArgs.repoRoot, true), ARCHIFY_DOCUMENT_BASE: process.env.ARCHIFY_DOCUMENT_BASE || path.dirname(path.resolve(inputPath)), ...(preparedBundlePath ? { ARCHIFY_EXPLAINER_PREPARED: preparedBundlePath, ARCHIFY_EXPLAINER_SNAPSHOT_INPUT: inputPath, ARCHIFY_EXPLAINER_PAGE_DIR: path.dirname(outputPath) } : {}) },
     });
     if (render.status !== 0) {
       const failure = rendererFailure(render);

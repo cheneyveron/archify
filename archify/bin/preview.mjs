@@ -18,7 +18,6 @@ import {
   removeOwnedRegularFile,
   verifyAtomicOutput,
 } from '../renderers/shared/atomic-output.mjs';
-import { readerBaseEnv } from '../renderers/shared/atlas/document-bodies.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cliPath = path.join(here, 'archify.mjs');
@@ -794,7 +793,7 @@ export async function startPreview(options) {
     child = spawn(process.execPath, args, {
       cwd: options.cwd || process.cwd(),
       // Fork (atlas): body paths resolve against the observed JSON, not the snapshot.
-      env: { ...process.env, ...readerBaseEnv(inputPath) },
+      env: { ...process.env, ARCHIFY_DOCUMENT_BASE: process.env.ARCHIFY_DOCUMENT_BASE || path.dirname(path.resolve(inputPath)) },
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',
     });

@@ -33,7 +33,6 @@ import {
   provenanceFailureReceipt,
   verifyDeliveryUnchanged,
 } from './delivery-provenance.mjs';
-import { readerBaseEnv } from '../../renderers/shared/atlas/document-bodies.mjs';
 
 function commandRender(args) {
   const qualityArgs = extractQualityArgs(args);
@@ -419,7 +418,8 @@ async function commandValidate(args, invocation = {}) {
       stdio: 'pipe',
       env: {
         ...rendererEnv(quality, repoRoot, true),
-        ...readerBaseEnv(inputPath),
+        // Fork (atlas): reader body paths resolve against the original JSON.
+        ARCHIFY_DOCUMENT_BASE: process.env.ARCHIFY_DOCUMENT_BASE || path.dirname(path.resolve(inputPath)),
         ...(preparedBundlePath ? { ARCHIFY_EXPLAINER_PREPARED: preparedBundlePath, ARCHIFY_EXPLAINER_SNAPSHOT_INPUT: inputPath } : {}),
         ...(layoutReportPath ? { ARCHIFY_LAYOUT_REPORT_PATH: layoutReportPath } : {}),
       },

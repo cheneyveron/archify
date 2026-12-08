@@ -330,7 +330,8 @@ for (const [typeIndex, shape] of TYPES.entries()) {
     assert.doesNotThrow(() => validateSchema(type, diagram));
     const cliData = type === 'architecture' ? fixture(t, shape) : null;
     for (const [sources, pattern, code, sourceSuffix] of [
-      [Array.from({ length: 4 }, () => ({ path: 'src/router.js' })), /must NOT have more than 3 items/, 'schema/maxItems', ''],
+      // Fork (atlas): architecture components accept up to eight sources.
+      [Array.from({ length: type === 'architecture' ? 9 : 4 }, () => ({ path: 'src/router.js' })), type === 'architecture' ? /must NOT have more than 8 items/ : /must NOT have more than 3 items/, 'schema/maxItems', ''],
       [[{ path: 'src/router.js', branch: 'main' }], /must NOT have additional properties/, 'schema/additionalProperties', '/0'],
     ]) {
       node.sources = sources;

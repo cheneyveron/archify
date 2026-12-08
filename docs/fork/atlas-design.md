@@ -89,7 +89,7 @@ renderDiagramHtml
 | 文件 | 作用 |
 | --- | --- |
 | `archify/renderers/shared/atlas/markdown.mjs` | 零依赖 markdown 子集 → 已转义 HTML；`classifyLink()` 链接白名单 |
-| `archify/renderers/shared/atlas/document-bodies.mjs` | 路径规则、读文件、诊断、`loadReaderDocuments(diagramType, diagram, {baseDir})`、`readerBaseEnv()` |
+| `archify/renderers/shared/atlas/document-bodies.mjs` | 路径规则、读文件、诊断、`loadReaderDocuments(diagramType, diagram, {baseDir})`、`readerBaseDirectory()`；越界判断用上游 `path-semantics.mjs` 的 `containedBy()` |
 | `archify/renderers/shared/atlas/reader-addon.mjs` | 把 add-on 注入成品 HTML；内置 en / zh-CN / zh-TW 文案 |
 | `archify/assets/atlas-reader.css` / `atlas-reader.js` | Viewer 端样式与脚本（ES5 经典脚本，和模板其余部分同风格） |
 | `test/atlas-reader-documents.test.mjs` | 校验失败、构建产物含正文、XSS、快照路径、connection sources 核对 |
@@ -127,10 +127,11 @@ renderDiagramHtml
 6. `archify/renderers/shared/repository-evidence.mjs`：证据条目扩展到 architecture connections；
    输出在有 connection 证据时多一个 `relationships` 字段（无则输出与上游一致）。
 7. `archify/bin/cli/artifact-commands.mjs`（validate）、`archify/bin/cli/delivery-command.mjs`（deliver）、
-   `archify/bin/preview.mjs`：渲染子进程环境加 `readerBaseEnv(inputPath)`。
+   `archify/bin/preview.mjs`：渲染子进程环境加一行 `ARCHIFY_DOCUMENT_BASE`（内联，不 import fork 模块，因为上游有测试只复制最小 CLI 模块集合）。
 8. `archify/delta/architecture-delta.mjs`：compare 的字段归类加入 component `body`（semantic）与
    connection `explanation` / `body` / `sources`（semantic，避免改变 connection 回执的 summary 形状）；
    `test/architecture-delta.test.mjs` 的“每个 schema 字段都被归类”用例同步加了这些字段。
+   `test/repository-evidence.test.mjs`、`test/repository-evidence-types.test.mjs` 里断言 architecture 上限为 3 的用例改为 8（其它类型仍断言 3）。
 9. 文档：`archify/references/authoring-contract.md`（新节 “Reader documents (fork)”，只更新了英文主版本；
    仓库里该文件没有其它语言版本）、`archify/references/viewer-runtime.md`（一条）、`archify/schemas/README.md`（一句）。
 

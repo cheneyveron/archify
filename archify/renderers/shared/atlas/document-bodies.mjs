@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { throwDiagnosticError } from '../diagnostics.mjs';
 import { validatePortablePath } from '../portable-path.mjs';
+import { containedBy } from '../path-semantics.mjs';
 import { renderMarkdown } from './markdown.mjs';
 
 export const READER_DATA_ID = 'archify-atlas-reader-data';
@@ -83,11 +84,6 @@ function realDirectory(baseDir) {
   }
 }
 
-function within(root, target) {
-  const relative = path.relative(root, target);
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
-}
-
 /**
  * Reads one body file. Returns `{ markdown, bytes }` or a diagnostic.
  * Paths are POSIX-relative to the diagram JSON, must not contain dot
@@ -124,7 +120,7 @@ export function readBodyFile(baseDir, authoredPath, pointer) {
       pointer, { path: authoredPath, resolved: candidate, systemCode: error?.code || 'unknown' },
       `create ${authoredPath} relative to the diagram JSON or correct the path`) };
   }
-  if (!within(root, real)) {
+  if (containedBy(root, real).status !== 'match') {
     return { diagnostic: bodyDiagnostic('reader-docs/body-path-escape', `${pointer} ${JSON.stringify(authoredPath)} resolves outside the diagram directory.`,
       pointer, { path: authoredPath, resolved: real, root }, 'keep body files inside the directory tree of the diagram JSON (no links that leave it)') };
   }
@@ -244,9 +240,4 @@ export function readerBaseDirectory(inputPath, env = process.env) {
   // input directory so relative body paths keep their authored meaning.
   const override = env.ARCHIFY_DOCUMENT_BASE;
   return override ? path.resolve(override) : path.dirname(path.resolve(inputPath));
-}
-
-/** Environment a CLI command passes to a renderer that reads a snapshot of `inputPath`. */
-export function readerBaseEnv(inputPath, env = process.env) {
-  return { ARCHIFY_DOCUMENT_BASE: env.ARCHIFY_DOCUMENT_BASE || path.dirname(path.resolve(inputPath)) };
 }
