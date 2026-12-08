@@ -1,7 +1,8 @@
 # Atlas 阶段一：节点与连线的阅读文档
 
 > 阶段二（侧面、跨图身份、atlas 清单）见本文后半部分「Atlas 阶段二」；
-> 阶段三（多仓库源码引用、按工作区核对、锁文件与过期检测、源码链接模板、状态标记）见「Atlas 阶段三」。
+> 阶段三（多仓库源码引用、按工作区核对、锁文件与过期检测、源码链接模板、状态标记）见「Atlas 阶段三」；
+> 阶段四（基线 git 版本对比、带变化标注的图集站点 `atlas diff`）见「Atlas 阶段四」。
 
 本文件属于 fork（cheneyveron/archify，分支 `atlas`），上游 tt-a1i/archify 没有这些能力。
 目标：让架构图成为文档的骨架和入口，正文按节点/连线切成独立 markdown 小文件，生成时内嵌进页面，
@@ -586,3 +587,191 @@ atlas validate: ok — Nest demo
 - 锁记录的是被引行段的哈希，不保存原文；changed 时只能告诉你"变了"，看差异要用 `git diff <pinnedHead> -- <path>`。
 - 引用的 delivery 回执 `evidence.revision` 是 HEAD，工作区内容不一定等于该提交。
 - 仓库 `url` 不和本地 origin 比对（工作区模式的目标是"本机这几个目录"，worktree/镜像的 origin 各不相同）。
+
+---
+
+# Atlas 阶段四：变化审阅（atlas diff）
+
+目标：图集由 agent 随代码维护，项目主人要审阅**每一次**图集变化。给定一个基线 git 版本，生成一份带变化标注的完整图集站点，
+CI 常驻托管，agent 在汇报里直接贴某个具体变化的链接。
+
+## 22. 命令（与 CI 约定的契约）
+
+```
+archify atlas diff <manifest.atlas.json> --base <git-rev> [--out-dir <dir>] [--no-finalize] [--repo <id>=<path>]... [--strict] [--json]
+```
+
+- **基线**从清单所在的 git 仓库读：`git ls-tree -r <rev> -- <清单目录>` 列出 `*.json`/`*.md`/`*.markdown`，一次 `git cat-file --batch`
+  导出到临时目录，再用 `loadAtlas()` 原样加载（`archify/atlas/git-tree.mjs`）。`--base` 接受任何 rev（sha、`origin/main`、`HEAD~1`；
+  merge-base 由调用方算好传入；浅克隆需先 fetch 到该提交）。基线里没有清单 = 图集首次引入，全部视为新增（`firstIntroduction: true`）；
+  基线清单无法加载时警告 `atlas/diff-base-invalid` 并同样按首次引入处理。
+- **头部**是工作区当前内容（含未提交、未跟踪文件）；`head.dirty` 只看清单目录下（不含输出目录）的未提交改动。
+- 其余选项与 `atlas build` 相同（`--out-dir` 缺省用 `meta.out_dir`，`--quality`、`--repo-root` 也接受），页面经同一条 finalize 流水线产出。
+- 退出码：有无变化都是 0；只有清单/图校验失败（或 `--strict` 下有警告）才是 1；`--base` 缺失是参数错误 2；`--base` 不是提交、
+  清单不在 git 工作树里 → 1（`atlas/diff-base-unknown`、`atlas/diff-not-a-repository`）。
+
+产物 = `atlas build` 的全部产物（页面、`receipts/`、`atlas-report.json`，`command` 为 `atlas diff`）+ `changes.html` + `atlas-diff.json`；
+有变化时 `index.html` 跳到 `changes.html`（第一个侧面入口本身叫 `index.html` 时无法跳转，入口在页面顶部）。
+
+## 23. 变化模型（`archify/atlas/diff-model.mjs`）
+
+| 对象 | 身份 | 变化 |
+| --- | --- | --- |
+| 侧面 | `facets[].id` | 增 / 删 / 改（label、description、entry、diagrams） |
+| 图 | atlas id（页面名） | 增 / 删 / 移到别的侧面（`moved`）/ 文件路径变（`renamed`）；图内 `meta` 字段变化（`output` 与 `repository.revision` 除外）作为一条「图」修改 |
+| 节点 | `components[].id` | 增 / 删 / 改 / 仅布局（`layout`） |
+| 连线 | `connections[].id`（无 id 时 from→to+label） | 同上 |
+| 边界 | kind + label（与 compare 相同） | 增 / 删 / 改（wraps） |
+| relations | from + kind + to | 增 / 删 / 改（note） |
+| relation_kinds | id | 增 / 删 / 改（label、inverse_label） |
+| 正文 md | 清单相对路径 | 增 / 删 / 改 / 改名 |
+| 其它文件 | 清单目录下的路径 | `git diff --name-status <rev>` + 未跟踪文件里既不是清单、图，也不是被引用正文的（README、notes、锁文件…） |
+
+- **字段归类复用上游 compare**：`architecture-delta.mjs` 新导出 `ARCHITECTURE_DELTA_FIELD_GROUPS`（就是 compare 用的 COMPONENT/CONNECTION/BOUNDARY_FIELDS），
+  topology / semantic / scope / evidence 任一组有变化 = 「已修改」，只有 geometry 组变化 = 「仅布局」（不在图上标、在面板和总览里一行带过）。
+  compare 不认识的新字段一律按 semantic 处理。为什么不直接调用 `compareArchitecture()`：它要求所有连线有 id、两边至少一个共同节点 id、
+  边界 key 唯一，否则整体拒绝——图集里新增/删除的图、早期没有 id 的连线都会让它失败；而且它的输出是回执形状，没有字段前后值。
+- **改名**：同一张图里一删一增的节点，`entity` 相同（或都没有 entity 而 label+type 相同，且唯一）→ 一个「已修改」项，`renamedFrom` = 旧 id，
+  字段里有 `id` 前后值；连线比较 from/to 时先经过这个改名表，所以端点改名不算连线修改；一删一增的连线 from/to/label 相同 → 改名。
+  正文：一删一增的 md 文件按「去空白后的非空行」算 Dice 相似度，≥ 0.5 取最高分配对 → 改名（`fromPath`），并对两者做内容 diff。
+- **正文挂靠**：文件级变化挂到引用它的节点/连线上（头部引用优先，删除的文件挂到基线引用者）。JSON 没变、只有正文内容变的节点也是「已修改」，
+  字段 `bodyContent`。
+- 字段级前后值：短文本 `{field, before, after}`；长文本（>60 字或含换行，如 explanation）另带 `ops`（`[['=',t],['-',t],['+',t]]`，
+  词级：拉丁词/数字整体、CJK 逐字，见 `text-diff.mjs wordDiff`）；`sources`/`drilldowns`/`wraps`/`body` 是集合，给 `added`/`removed`。
+
+## 24. 图上的标注：复用上游 `change`
+
+上游已有「评审用的合并超集」语义：component/connection/boundary 的 `change: added|modified|removed|unchanged`，渲染器画角标、
+改描边色（added=`--backend-stroke`、modified=`--cloud-stroke`、removed=`--security-stroke` 点线 + 删除线 + 0.62 透明度），
+未变的节点降为「上下文/淡化」，并在 SVG 图例里加四个变化项。diff 构建对**每张有标注项的图**写一份临时的「标注副本」JSON 交给渲染器：
+
+1. `ghosts`：头部图 + 变化标记 + 基线里被删除的节点/连线/边界以 `change: "removed"` 放回（只保留 id、type、label、sublabel、tag、icon、brand、
+   explanation、status、since 与几何字段；去掉 body、sources、href、drilldowns、entity，避免引用已不存在的文件/页面/实体）。
+   幽灵节点若原属于一个仍存在的边界，会加回该边界的 `wraps`，尽量留在原来的语境里；auto 布局下它们由布局引擎安排位置（与头部布局可能不同）。
+2. `marks`：只给头部的项打 added/modified 标记（没有幽灵）。
+3. `plain`：头部原样。
+
+按顺序尝试，前一个渲染/finalize 失败（布局门槛、schema）就降级到下一个，并记警告 `atlas/diff-annotation-fallback`；所用方式记在
+`atlas-diff.json pages.diagrams.<id>.annotation`。只有 `plain` 也失败才算错误。所以「删除项以幽灵留在图上」在布局代价过高时自动退化，
+但删除项**总是**列在总览页和该图的「本图变化」面板里（面板注明「本页未画出」）。
+
+- 标注副本放在临时目录，`ARCHIFY_DOCUMENT_BASE` 仍指向原图目录，所以正文相对路径、finalize 的 validate/deliver/check/browser-check 全部照常；
+  回执绑定的是标注副本（diff 站点本来就是评审产物）。
+- 新增的图整张不打标记（页面面板写「本图为新增」）；未变化的图照常渲染。作者自己写在 JSON 里的 `change` 在 diff 构建里被覆盖。
+
+## 25. 页面上的变化呈现（`archify/assets/atlas-diff.{js,css}`，仍是注入）
+
+数据走 atlas 上下文：`context.diff = { summary, pages: { <id>: page } }`，渲染器 `atlasDiffPayload()` 取本页那份，`injectReaderAddon` 在
+atlas 资源之后注入 `<style id="archify-atlas-diff-style">`、`#archify-atlas-diff-data`、`<script id="archify-atlas-diff-script">`。
+没有 `context.diff`（普通 `atlas build`）时一个字节都不多（测试：同一图集的 diff 构建页面去掉这三块后与 build 产物逐字节相同）。
+
+- **顶部**：侧面切换旁固定入口「变化 N」（链接 `changes.html`，N = 总变化数）；有变化的侧面按钮、同侧面图 chips 带数量角标（新增的图标「+」）。
+- **「本图变化」面板**（可折叠 `<details>`，插在侧面切换下方）：标题行 `+a ~m −r`；展开后按节点/连线/边界列出每项（状态、名称、改名自），
+  每项下列出它的正文变化。点项 → 收起面板、聚焦该节点/钉住该连线；点正文 → 同时打开阅读抽屉定位到 diff。仅布局变化的项一行带过。
+  `#atlas-diff=panel` 打开面板。
+- **Passport「本次变化」区块**（在元数据行之下、已核对源码之上）：状态、改名自、每个字段的前后值（`<del>`/`<ins>`，长文本词级 diff，
+  集合字段 ± 列表），正文内容变化给「变化 →」按钮直接打开该正文的 diff。钉住连线时标题为「本次变化 · 连线」。全部用 `textContent` 生成。
+- **阅读抽屉**：修改/改名的正文在章节标题下有状态、`+N −M`（块数）、「变化 / 现在」切换，默认「变化」；新增正文整篇左侧绿条 + 「新增正文」；
+  删除的正文不在节点上（节点可能也没了），在总览页里 `<details>` 展开读原文。
+- 深浅色与 preset 都取模板变量；375 宽实测 `scrollWidth == 375`；打印隐藏；SVG/PNG 导出不含任何 diff 信息（测试断言）。
+- 暴露 `Archify.atlasDiff`：`summary()`、`page()`、`item(kind, id)`、`openBody(path)`。
+
+## 26. 正文 diff 的算法与粒度（`archify/atlas/text-diff.mjs`，构建时算好）
+
+1. 把基线与头部 markdown 各切成**单元**：段落、标题、列表项（含其续行）、引用块、表格行（表头也是一行）、代码块的每一行；
+   空行、围栏、表格分隔行、分隔线是结构单元（参与对齐但不高亮）。切分规则与 `markdown.mjs` 的块解析一致。
+2. 对单元序列做 LCS（先去掉公共前后缀；剩余部分超过 400 万格时退化为整段替换）。
+3. 合并出一份 markdown：未变单元取头部文本，删除/新增单元在内容起点插入私有区哨兵字符（U+E001 / U+E000）。作者文本里原有的这两个字符先换成 U+FFFD，
+   哨兵不可能被伪造。
+4. 合并稿交给**原有的** `renderMarkdown()`（同样的转义与链接白名单），再做后处理：代码块里含哨兵的行包成
+   `<span class="atlas-diff-line atlas-diff-add|del">`；其它哨兵所在的最内层 `p`/`li`/`tr`/`h*`/`blockquote` 加
+   `class="atlas-diff-block atlas-diff-add|del"`（同时含两种 → `atlas-diff-mod`）；去掉哨兵。
+5. 折叠：顶层块里离变化超过 1 块的连续未变块（≥2 块）包成 `<details class="atlas-diff-fold"><summary>… N 行未变</summary>`，
+   N = 这些块的可见行数（表格按行、代码按行、列表按项、其它按 1）。
+
+安全性：diff 只往作者文本里加两个哨兵字符，HTML 仍完全由 `renderMarkdown` 生成；后处理只加固定的 class、固定的 `<span>` 与 `<details>`。
+测试里恶意 markdown（`<script>`、`<img onerror>`、`javascript:` 链接）在 diff 里仍是转义文本/惰性链接。
+页面运行时只把这段构建时 HTML 放进抽屉（与阶段一相同的信任边界）。
+
+粒度取舍：段落是一个单元，段内改一个字整段红绿各一份（没有在 markdown 上做词级 diff，因为行内语法会被拆坏）；
+列表项、表格行、代码行是独立单元，所以表格加一行、代码改一行都只高亮那一行。
+
+## 27. `changes.html` 与 `atlas-diff.json`
+
+`changes.html`（`archify/atlas/diff-page.mjs`）：自包含静态页，主题跟随 `?theme=` / `localStorage['archify-theme']`（与图集页共用）/ 系统，
+右上角切换。顶部：基线与头部（短 sha、提交标题、提交时间；头部有未提交改动时注明「含未提交改动」），四个总数（新增/已修改/已删除节点+连线+边界，正文变化数）；
+然后「清单」区（侧面、图、relations、relation_kinds、清单字段）、按侧面 → 图分组的项目列表（每项可点，正文挂在所属项下面）、「其它文件」。
+无变化时写「无变化」。锚点：`#manifest`、`#facet-<id>`、`#diagram-<id>`、`#body-<diagram>-<文件>`（删除的正文）、`#files`。
+
+深链（稳定，写进 authoring-contract，agent 可直接贴）：
+
+| 变化 | 链接 |
+| --- | --- |
+| 节点（含删除后的幽灵） | `<page>#focus=<node-id>` |
+| 连线 | `<page>#relation=<connection-id>`（上游钉住连线的深链；无 id 的连线只链到页面） |
+| 正文 | `<page>#focus=<node-id>&atlas-diff=body:<作者写的 body 路径>`（连线：`#relation=…&atlas-diff=…`） |
+| 删除的正文 / 已删除的图 | `changes.html#body-…` / `changes.html#diagram-<id>` |
+| 清单项 | `changes.html#manifest` |
+
+`atlas-diff.json`（同时是 `--json` 的输出）：
+
+```json
+{
+  "schemaVersion": 1, "command": "atlas diff", "manifest": "/…/atlas/nest.atlas.json", "title": "…", "ok": true, "strict": false,
+  "base": { "rev": "ec47f64", "sha": "ec47f6485bf4…", "short": "ec47f64", "subject": "atlas: lock file (646 source references pinned)", "date": "2026-12-08T09:05:41-05:00", "manifest": true },
+  "head": { "sha": "55fd5cca0292…", "short": "55fd5cc", "subject": "atlas: pin the client atlas-docs comment edits; …", "date": "…", "dirty": false },
+  "changed": true, "contentChanged": true, "firstIntroduction": false,
+  "counts": { "total": 10,
+    "diagrams": { "added": 0, "removed": 0, "changed": 2, "moved": 0, "renamed": 0 },
+    "components": { "added": 2, "removed": 0, "modified": 3, "renamed": 0, "layout": 0 },
+    "connections": { "added": 3, "removed": 0, "modified": 0, "renamed": 0, "layout": 0 },
+    "boundaries": { "added": 0, "removed": 0, "modified": 0, "layout": 0 },
+    "bodies": { "added": 1, "removed": 0, "modified": 3, "renamed": 2 },
+    "facets": { … }, "relations": { "added": 2, "removed": 0, "modified": 0 }, "relationKinds": { … }, "manifest": 0, "otherFiles": 3 },
+  "items": [
+    { "scope": "manifest", "kind": "relation", "change": "added", "id": "nest-apple.macshell realizes cap-chat", "from": "nest-apple.macshell", "to": "cap-chat", "relationKind": "realizes", "fields": [], "href": "changes.html#manifest" },
+    { "scope": "diagram", "kind": "component", "change": "modified", "facet": "implementation", "diagram": "impl-nest-apple", "id": "nest-apple", "label": "Nest App",
+      "fields": ["explanation", "body", "sources", "bodyContent"], "bodies": [{ "path": "docs/nest-apple/nest-apple/readme-workbench.md", "change": "modified" }],
+      "href": "impl-nest-apple.html#focus=nest-apple" },
+    { "scope": "diagram", "kind": "body", "change": "renamed", "facet": "implementation", "diagram": "impl-nest-apple",
+      "owner": { "kind": "component", "id": "nest-apple-macshell", "label": "Mac 网页整壳" }, "path": "docs/nest-apple/nest-apple-macshell/bridge.md",
+      "file": "implementation/docs/nest-apple/nest-apple-macshell/bridge.md", "fromPath": "docs/nest-apple/nest-apple/mac-web-shell-bridge.md", "addedBlocks": 1, "removedBlocks": 1,
+      "href": "impl-nest-apple.html#focus=nest-apple-macshell&atlas-diff=body:docs/nest-apple/nest-apple-macshell/bridge.md" },
+    { "scope": "file", "kind": "file", "change": "modified", "path": "nest.atlas.lock.json" }
+  ],
+  "diagrams": { "impl-nest-apple": { "status": "changed", "count": 7, "facet": "implementation", "title": "实现 · nest-apple 内部", "href": "impl-nest-apple.html" } },
+  "facets": { "implementation": 8 },
+  "otherFiles": [{ "change": "modified", "path": "MIGRATION.md" }],
+  "pages": { "outDir": "…", "index": "index.html", "changes": "changes.html", "diagrams": { "impl-nest-apple": { "href": "impl-nest-apple.html", "annotation": "marks", "finalize": "pass" } } },
+  "errors": [], "warnings": [], "info": [], "timings": { "baseline": 549, "compare": 354, "build": 316244, "total": 316793 }
+}
+```
+
+- `changed`：有任何变化（含「其它文件」）；`contentChanged`：清单/图/正文有变化（只改了锁文件、README 时为 false）。CI 用 `changed` 决定要不要发布。
+- `counts.total` = 总览里的条目数（清单项 + 图 meta 修改 + 节点/连线/边界的增删改，不含仅布局、不含正文——正文挂在项下面，单独计在 `counts.bodies`）。
+- `items[].kind`：`facet` / `diagram` / `relation` / `relation_kind` / `setting`（清单级），`component` / `connection` / `boundary` / `body`，`file`。
+
+## 28. 新增 / 改动文件（阶段四）
+
+新增：`archify/atlas/{diff,diff-model,diff-page,diff-links,text-diff,git-tree}.mjs`、`archify/assets/atlas-diff.{js,css}`、`test/atlas-diff.test.mjs`。
+
+改动（与上游的差异，在 §4、§13、§20 基础上追加）：
+
+1. `delta/architecture-delta.mjs`：新增一行导出 `ARCHITECTURE_DELTA_FIELD_GROUPS`（不改任何已有逻辑）。
+2. `renderers/shared/cli.mjs`：atlas 页面数据旁多挂 `diff: atlasDiffPayload(atlas)`（仅当上下文有 `diff`）。
+3. `renderers/shared/atlas/atlas-context.mjs`：`ATLAS_DIFF_DATA_ID`、`atlasDiffPayload()`。
+4. `renderers/shared/atlas/reader-addon.mjs`：`diffLabels()`（en / zh-CN / zh-TW）、diff 资源注入。
+5. `atlas/build.mjs`：`buildAtlas(manifest, { diff })` 的计划钩子（输入替换与降级、上下文扩展、index 跳转目标、收尾写页面）；
+   不传时行为与产物不变。`atlas/cli.mjs`：`diff` 子命令；`bin/cli/runtime.mjs` 用法一行。
+6. 文档：authoring-contract「Atlas change review (fork)」、viewer-runtime 一条。
+
+## 29. 已知不足（阶段四）
+
+- 只比较「清单目录下」的内容；正文必须在清单目录树内（阶段一/二的规则本来如此）。基线读的是清单所在仓库，客户端仓库的源码变化不在 diff 范围内
+  （那是 `atlas affected` 的事）；源码引用的增删改作为节点的 `sources` 字段变化出现。
+- 改名识别是启发式的：只在同一张图内配对节点；节点从一张图挪到另一张图显示为一删一增（entity 相同也一样）；正文改名阈值固定 0.5。
+- 幽灵节点在 auto 布局里由布局引擎重新安排，图的样子可能与头部版本不同；布局门槛不过时退化为无幽灵（见 §24），删除项只在面板与总览里。
+- 正文 diff 的粒度是块：段落内改一个字整段红绿；引用块整块为一个单元；大表格/长代码块内部未变的行不折叠（只折叠顶层块）。
+- 「仅布局」变化不在图上标出；边界改 label 显示为一删一增（与 compare 相同的 kind+label 身份）。
+- diff 站点仍逐图 finalize，耗时与 `atlas build` 相同（Nest 实测见汇报），另加每张有标注项的图可能的降级重试。
+- 第一个侧面入口本身输出为 `index.html` 时，`index.html` 不能跳到 `changes.html`。

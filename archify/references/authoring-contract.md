@@ -849,6 +849,43 @@ unchanged.
   "sources": [{ "repo": "nest-web", "path": "src/legacy/poll.ts", "line": 10, "end_line": 42 }] }
 ```
 
+## Atlas change review (fork)
+
+Fork-only. Full contract: [atlas-design](../../docs/fork/atlas-design.md#atlas-阶段四变化审阅atlas-diff).
+
+```
+archify atlas diff <manifest.atlas.json> --base <git-rev> [--out-dir <dir>] [--no-finalize] [--repo <id>=<path>]... [--strict] [--json]
+```
+
+Builds the same site as `atlas build` from the working tree and compares it
+with the atlas at `<rev>` in the Git repository holding the manifest (any rev:
+sha, `origin/main`, `HEAD~1`; a baseline without the manifest means everything
+is new). Nothing to author: change marks are derived, never written into the
+JSON. The output directory additionally holds:
+
+- `changes.html` (and `index.html` redirects to it when anything changed):
+  base and head commits, totals, manifest changes (facets, diagrams, relations,
+  relation kinds), then facet → diagram → added / modified / removed nodes,
+  connections and boundaries with their document changes. Renames are
+  recognised: a component whose id changed but whose `entity` (or, without
+  entity, label + type) stayed, and a Markdown file that moved with similar
+  content. Removed documents can be read on this page.
+- Changed diagrams are rendered with the upstream `change` field
+  (`added` / `modified` / `removed`, removed items as ghosts, change legend);
+  facets and diagram chips show change counts, a "Changes in this diagram"
+  panel lists every item, the Passport shows field-level before / after
+  (word diff for long text) and the reader drawer offers **Changes / Current**
+  for modified documents.
+- `atlas-diff.json`: `{ changed, contentChanged, base, head, counts, items[],
+  diagrams, facets, otherFiles, pages }`; also printed with `--json`.
+
+Deep links (stable, safe to paste into reports): `<page>#focus=<node-id>`,
+`<page>#relation=<connection-id>`, a document change
+`<page>#focus=<node-id>&atlas-diff=body:<body path as authored>` (or
+`#relation=…&atlas-diff=body:…`), `changes.html#diagram-<diagram-id>`. Exit
+status follows `atlas build`: 0 with or without changes, 1 only when the
+manifest or a diagram fails validation (or warnings with `--strict`).
+
 ## Hand-placed fallback
 
 Use only when no renderer can run. Start from `assets/template.html`, keep semantic CSS classes, preserve the inline SVG/accessibility structure, and run the delivery visual checklist. Never introduce inline literal colors that break dark/light parity.
