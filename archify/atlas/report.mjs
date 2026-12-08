@@ -187,13 +187,17 @@ export function formatAtlasReport(report) {
   const lines = [];
   const { stats } = report;
   lines.push(`${report.command}: ${report.ok ? 'ok' : 'FAILED'} — ${report.title}`);
-  lines.push(`  ${stats.facets} facet(s), ${stats.diagrams} diagram(s), ${stats.entities} entit${stats.entities === 1 ? 'y' : 'ies'}, ${stats.relations} relation(s)`);
+  if (stats.facets !== undefined) lines.push(`  ${stats.facets} facet(s), ${stats.diagrams} diagram(s), ${stats.entities} entit${stats.entities === 1 ? 'y' : 'ies'}, ${stats.relations} relation(s)`);
   lines.push(`  ${report.errors.length} error(s), ${report.warnings.length} warning(s)${report.strict ? ' (strict: warnings fail)' : ''}`);
   for (const entry of report.errors) {
     lines.push(`  error   [${entry.code}] ${entry.subject?.diagram ? `${entry.subject.diagram}: ` : ''}${entry.message}`);
     for (const fix of entry.supportedFixes || []) lines.push(`          fix: ${fix}`);
   }
-  for (const entry of report.warnings) lines.push(`  warning [${entry.code}] ${entry.message}`);
+  for (const entry of report.warnings) {
+    lines.push(`  warning [${entry.code}] ${entry.message}`);
+    if (entry.code.startsWith('atlas/source-')) for (const fix of entry.supportedFixes || []) lines.push(`          fix: ${fix}`);
+  }
+  if (stats.sources) lines.push(...formatSources(stats.sources));
   if (stats.undocumented) {
     lines.push(`  undocumented nodes (no body, no explanation): ${stats.undocumented.total}/${stats.undocumented.nodes}`);
     for (const [id, entry] of Object.entries(stats.undocumented.byDiagram)) {
@@ -205,5 +209,56 @@ export function formatAtlasReport(report) {
     for (const page of report.pages) lines.push(`    ${page.path}${page.finalize ? ` (finalize ${page.finalize})` : ''}`);
   }
   if (report.reportPath) lines.push(`  report: ${report.reportPath}`);
+  return lines.join('\n');
+}
+
+// Fork (atlas phase 3): repository state and lock summary.
+function formatRepository(repo) {
+  if (!repo.available) return `    ${repo.id}: MISSING ${repo.path}${repo.pathSource === 'override' ? ' (--repo)' : ''} — references not checked`;
+  const state = repo.mode === 'revision'
+    ? `revision ${repo.revision.slice(0, 12)}`
+    : `working tree${repo.git ? `, HEAD ${repo.head ? repo.head.slice(0, 12) : '(no commits)'}${repo.dirty ? ' + uncommitted changes' : ''}` : ' (not a Git repository)'}`;
+  return `    ${repo.id}: ${repo.path}${repo.pathSource === 'override' ? ' (--repo)' : ''} — ${state}`;
+}
+
+function formatSources(sources) {
+  const lines = [`  sources: ${sources.references} reference(s): ${sources.verified} verified, ${sources.unchecked} unchecked, ${sources.errors} broken`];
+  for (const repo of Object.values(sources.repositories)) lines.push(formatRepository(repo));
+  const lock = sources.lock;
+  if (lock) {
+    lines.push(lock.present
+      ? `  lock: ${lock.ok} unchanged, ${lock.drift} drifted, ${lock.changed} changed, ${lock.unpinned} unpinned, ${lock.unchecked} unchecked, ${lock.obsolete} obsolete`
+      : '  lock: none yet (run `archify atlas pin <manifest>`)');
+  }
+  return lines;
+}
+
+const rangeText = (line, endLine) => (line ? `L${line}${endLine && endLine !== line ? `-L${endLine}` : ''}` : 'whole file');
+
+export function formatPinReport(report) {
+  const lines = [];
+  lines.push(`${report.command}${report.fixDrift ? ' --fix-drift' : ''}${report.dryRun ? ' (dry run)' : ''}: ${report.ok ? 'ok' : 'FAILED'} — ${report.title}`);
+  for (const entry of report.errors) {
+    lines.push(`  error   [${entry.code}] ${entry.subject?.diagram ? `${entry.subject.diagram}: ` : ''}${entry.message}`);
+    for (const fix of entry.supportedFixes || []) lines.push(`          fix: ${fix}`);
+  }
+  for (const entry of report.warnings) lines.push(`  warning [${entry.code}] ${entry.message}`);
+  if (report.counts) {
+    const c = report.counts;
+    lines.push(`  ${c.locked} lock entr${c.locked === 1 ? 'y' : 'ies'}: ${c.pinned} newly pinned, ${c.acceptedChange} change(s) accepted, ${c.fixedDrift} drift(s) fixed, ${c.dropped} obsolete dropped`);
+    if (c.skippedDrift || c.skippedChanged || c.skippedInvalid || c.skippedUnchecked) {
+      lines.push(`  skipped: ${c.skippedDrift} drifted (use --fix-drift), ${c.skippedChanged} changed (review, then pin --only), ${c.skippedInvalid} broken, ${c.skippedUnchecked} in unavailable repositories`);
+    }
+  }
+  const labels = {
+    'pinned': 'pinned  ', 'accepted-change': 'accepted', 'fixed-drift': 'fixed   ', 'dropped': 'dropped ',
+    'skipped-drift': 'drifted ', 'skipped-changed': 'changed ', 'skipped-invalid': 'broken  ', 'skipped-unchecked': 'unchecked',
+  };
+  for (const action of report.actions || []) {
+    const to = action.to ? ` → ${rangeText(action.to.line, action.to.end_line)}` : '';
+    lines.push(`  ${labels[action.action] || action.action} ${action.diagram} ${action.owner} ${action.repo}:${action.path} ${rangeText(action.line, action.end_line)}${to}`);
+  }
+  for (const file of report.written || []) lines.push(`  wrote ${file}`);
+  if (report.counts && !(report.written || []).length && !report.dryRun) lines.push('  nothing to write (lock already up to date)');
   return lines.join('\n');
 }

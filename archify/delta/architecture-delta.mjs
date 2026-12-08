@@ -185,14 +185,15 @@ function fieldChanges(before, after, groups) {
 // Fork (atlas phase 1): reader `body` is authored meaning; connection
 // explanation/body/sources count as semantic so the receipt shape is unchanged.
 // Fork (atlas phase 2): the cross-diagram `entity` identity is semantic too.
+// Fork (atlas phase 3): lifecycle `status` / `since` are semantic.
 const COMPONENT_FIELDS = {
-  semantic: ['type', 'label', 'sublabel', 'tag', 'brand', 'icon', 'explanation', 'href', 'drilldowns', 'change', 'emphasis', 'body', 'entity'],
+  semantic: ['type', 'label', 'sublabel', 'tag', 'brand', 'icon', 'explanation', 'href', 'drilldowns', 'change', 'emphasis', 'body', 'entity', 'status', 'since'],
   evidence: ['sources'],
   geometry: ['row', 'col', 'pos', 'size'],
 };
 const CONNECTION_FIELDS = {
   topology: ['from', 'to'],
-  semantic: ['label', 'variant', 'change', 'emphasis', 'explanation', 'body', 'sources'],
+  semantic: ['label', 'variant', 'change', 'emphasis', 'explanation', 'body', 'sources', 'status', 'since'],
   geometry: ['fromSide', 'toSide', 'route', 'via', 'labelAt', 'labelDx', 'labelDy', 'labelSegment', 'width'],
 };
 const BOUNDARY_FIELDS = { scope: ['wraps'], geometry: ['pad'], semantic: ['change', 'emphasis'] };

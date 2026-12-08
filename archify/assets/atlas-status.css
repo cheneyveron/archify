@@ -1,0 +1,42 @@
+/* Fork (atlas phase 3): lifecycle status (retired / planned). Injected only
+   when a diagram authors `status` or `since`. Retired elements are dashed and
+   faded, planned ones dotted and lighter; the backing mask stays opaque so
+   lines behind a faded node do not show through. */
+.diagram-container svg [data-node-id][data-atlas-status="retired"] > :not(.c-mask):not(title) { opacity: 0.42; }
+.diagram-container svg [data-node-id][data-atlas-status="planned"] > :not(.c-mask):not(title) { opacity: 0.68; }
+.diagram-container svg [data-node-id][data-atlas-status="retired"] > rect:not(.c-mask) { stroke-dasharray: 7 4; }
+.diagram-container svg [data-node-id][data-atlas-status="planned"] > rect:not(.c-mask) { stroke-dasharray: 2 4; stroke-linecap: round; }
+.diagram-container svg path[data-edge-from][data-atlas-status="retired"] { stroke-dasharray: 7 4; stroke-opacity: 0.45; animation: none; }
+.diagram-container svg path[data-edge-from][data-atlas-status="planned"] { stroke-dasharray: 2 4; stroke-linecap: round; stroke-opacity: 0.7; animation: none; }
+.diagram-container svg g[data-edge-from][data-atlas-status="retired"] > text { opacity: 0.5; }
+.diagram-container svg g[data-edge-from][data-atlas-status="planned"] > text { opacity: 0.75; }
+.atlas-status-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  margin: 0.5rem 0 0;
+  color: var(--text-muted);
+  font: 600 0.75rem/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+.atlas-status-legend-title { color: var(--text-faint); letter-spacing: 0.04em; }
+.atlas-status-legend-item { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
+.atlas-status-swatch { flex: none; display: inline-block; width: 20px; height: 10px; box-sizing: border-box; border: 1.5px solid var(--text-muted); border-radius: 3px; }
+.atlas-status-legend-item[data-status="retired"] .atlas-status-swatch { border-style: dashed; opacity: 0.6; }
+.atlas-status-legend-item[data-status="planned"] .atlas-status-swatch { border-style: dotted; opacity: 0.85; }
+.atlas-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.05rem 0.45rem;
+  border: 1px dashed currentColor;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.atlas-status-badge[data-status="retired"] { color: var(--text-faint); }
+.atlas-status-badge[data-status="planned"] { color: var(--frontend-stroke, var(--text-muted)); border-style: dotted; }
+.atlas-status-badge[data-status="live"] { color: var(--text-muted); border-style: solid; }
+html[data-embed="true"] .atlas-status-legend { display: none; }
+@media print { .atlas-status-legend { display: none; } }

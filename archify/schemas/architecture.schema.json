@@ -48,6 +48,10 @@
         "parentHref": { "$ref": "common.schema.json#/$defs/parentHref" },
         "engineering_profile": { "enum": ["deployment-ownership"] },
         "repository": { "$ref": "common.schema.json#/$defs/repository" },
+        "repo": {
+          "description": "Fork (atlas phase 3): default atlas repository id for this diagram's sources. Ignored outside `archify atlas`.",
+          "$ref": "common.schema.json#/$defs/atlasRepositoryId"
+        },
         "views": { "$ref": "common.schema.json#/$defs/guidedViews" },
         "legend": {
           "type": "object",
@@ -118,6 +122,8 @@
           "sources": { "$ref": "common.schema.json#/$defs/sourceReferencesWide" },
           "body": { "$ref": "common.schema.json#/$defs/readerBody" },
           "entity": { "$ref": "common.schema.json#/$defs/atlasEntity" },
+          "status": { "$ref": "common.schema.json#/$defs/atlasStatus" },
+          "since": { "$ref": "common.schema.json#/$defs/atlasSince" },
           "row": { "type": "integer", "minimum": 0 },
           "col": { "type": "integer", "minimum": 0 },
           "pos": { "$ref": "common.schema.json#/$defs/point" },
@@ -168,6 +174,8 @@
           "explanation": { "type": "string", "minLength": 1, "maxLength": 1200 },
           "sources": { "$ref": "common.schema.json#/$defs/sourceReferencesWide" },
           "body": { "$ref": "common.schema.json#/$defs/readerBody" },
+          "status": { "$ref": "common.schema.json#/$defs/atlasStatus" },
+          "since": { "$ref": "common.schema.json#/$defs/atlasSince" },
           "variant": { "$ref": "common.schema.json#/$defs/variant" },
           "fromSide": { "$ref": "common.schema.json#/$defs/side" },
           "toSide": { "$ref": "common.schema.json#/$defs/side" },

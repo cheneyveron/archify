@@ -18,6 +18,9 @@ import { fileURLToPath } from 'node:url';
 import { publishOutputAtomically } from '../renderers/shared/cli.mjs';
 import { AtlasError, atlasContext, atlasDiagnostic, loadAtlas } from './manifest.mjs';
 import { atlasIntegrity } from './report.mjs';
+import { checkReferences } from './repositories.mjs';
+import { compareWithLock, lockDiagnostics, planPin, readLock, writePin } from './lock.mjs';
+import { affectedReferences } from './affected.mjs';
 
 const skillRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cliPath = path.join(skillRoot, 'bin', 'archify.mjs');
@@ -133,11 +136,11 @@ function finish(report) {
   return report;
 }
 
-function withContextFile(atlas, run) {
+function withContextFile(atlas, run, extra = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'archify-atlas-'));
   try {
     const file = path.join(directory, 'atlas-context.json');
-    fs.writeFileSync(file, JSON.stringify(atlasContext(atlas)));
+    fs.writeFileSync(file, JSON.stringify({ ...atlasContext(atlas), ...extra }));
     return run(file, directory);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
@@ -157,6 +160,27 @@ function load(command, manifest, options) {
   }
 }
 
+// Fork (atlas phase 3): atlas-managed source checks (manifest `repositories`).
+// Returns the context extension for the renderers ({} for legacy manifests,
+// whose diagrams keep the single-diagram meta.repository + revision path).
+function applySourceChecks(atlas, report, options) {
+  const check = checkReferences(atlas, { overrides: options.repos });
+  report.errors.push(...check.errors);
+  if (!check.resolved.declared) return { check, context: {} };
+  report.warnings.push(...check.warnings);
+  const lock = readLock(atlas.manifestPath);
+  const comparison = compareWithLock(check, lock);
+  const diagnostics = lockDiagnostics(atlas, lock, comparison);
+  report.warnings.push(...diagnostics.warnings);
+  report.info.push(...diagnostics.info);
+  report.stats.sources = {
+    ...check.stats,
+    lock: { path: lock.file, present: lock.present, ...(lock.error ? { error: lock.error } : {}), ...comparison.counts },
+  };
+  report.stale = comparison.stale;
+  return { check, context: { sourceEvidence: check.evidence } };
+}
+
 function resolveOutDir(atlas, outDir) {
   if (outDir) return path.resolve(outDir);
   if (atlas.manifest.meta.out_dir) return path.resolve(path.dirname(atlas.manifestPath), ...atlas.manifest.meta.out_dir.split('/'));
@@ -174,12 +198,13 @@ export function validateAtlas(manifest, options = {}) {
   report.warnings.push(...integrity.warnings);
   report.info.push(...integrity.info);
   report.stats = integrity.stats;
+  const sources = applySourceChecks(atlas, report, options);
   withContextFile(atlas, (file, directory) => {
     for (const entry of atlas.diagrams) {
       const rendered = renderOnly(entry, path.join(directory, entry.page), file, options);
       if (!rendered.ok) report.errors.push(...rendered.diagnostics);
     }
-  });
+  }, sources.context);
   return finish(report);
 }
 
@@ -202,6 +227,7 @@ export function buildAtlas(manifest, options = {}) {
   report.warnings.push(...integrity.warnings);
   report.info.push(...integrity.info);
   report.stats = integrity.stats;
+  const sources = applySourceChecks(atlas, report, options);
   if (report.errors.length) return finish(report);
   if (atlas.diagrams.some((entry) => path.resolve(entry.dir) === outDir || entry.file.startsWith(outDir + path.sep))) {
     report.errors.push(atlasDiagnostic('atlas/out-dir-overlaps-input', `--out-dir ${outDir} contains atlas diagram inputs.`, {
@@ -231,7 +257,7 @@ export function buildAtlas(manifest, options = {}) {
         ...(result.summary ? { finalize: result.summary.status, gates: result.summary.gates, receipt: result.summary.evidence?.receipt } : {}),
       });
     }
-  });
+  }, sources.context);
   const first = atlas.diagrams[0];
   if (first && first.page.toLowerCase() !== 'index.html') {
     const indexPath = path.join(outDir, 'index.html');
@@ -243,5 +269,66 @@ export function buildAtlas(manifest, options = {}) {
   finish(report);
   report.reportPath = path.join(outDir, REPORT_FILE);
   publishOutputAtomically(report.reportPath, `${JSON.stringify(report, null, 2)}\n`);
+  return report;
+}
+
+function sourceCommandReport(command, atlas, options) {
+  const report = baseReport(command, atlas, options);
+  report.errors.push(...atlas.diagnostics.filter((diagnostic) => diagnostic.code === 'atlas/diagram-missing' || diagnostic.code === 'atlas/diagram-invalid'));
+  const check = checkReferences(atlas, { overrides: options.repos });
+  report.errors.push(...check.errors);
+  if (!check.resolved.declared && !check.errors.length) {
+    report.errors.push(atlasDiagnostic('atlas/repositories-required', `atlas ${command} needs the manifest to declare \`repositories\` (atlas-managed sources).`, {
+      subject: { manifest: atlas.manifestPath }, fix: 'declare repositories (and default_repo) in the manifest; see docs/fork/atlas-design.md phase 3',
+    }));
+  }
+  report.warnings.push(...check.warnings);
+  return { report, check };
+}
+
+/**
+ * Records what every reference currently points at in the lock file.
+ * fixDrift: rewrite line numbers of references whose code only moved.
+ * only: restrict to diagrams (\`<diagram>\`) or owners (\`<diagram>/<id>\`).
+ */
+export function pinAtlas(manifest, options = {}) {
+  const loaded = load('pin', manifest, options);
+  if (loaded.report) return loaded.report;
+  const { atlas } = loaded;
+  const { report, check } = sourceCommandReport('pin', atlas, options);
+  report.stats = check.stats || {};
+  if (report.errors.some((diagnostic) => !diagnostic.code.startsWith('atlas/source-'))) return finish(report);
+  const lock = readLock(atlas.manifestPath);
+  if (lock.error) {
+    report.warnings.push(atlasDiagnostic('atlas/lock-invalid', `${path.basename(lock.file)} could not be used (${lock.error}); it is rewritten from scratch.`, {
+      severity: 'warning', subject: { lock: lock.file },
+    }));
+  }
+  const plan = planPin(check, lock, { fixDrift: Boolean(options.fixDrift), only: options.only || [] });
+  report.lock = lock.file;
+  report.fixDrift = Boolean(options.fixDrift);
+  report.only = options.only || [];
+  report.counts = plan.counts;
+  report.actions = plan.actions;
+  report.written = options.dryRun ? [] : writePin(plan, lock);
+  report.dryRun = Boolean(options.dryRun);
+  // Pinning is not blocked by broken references elsewhere, but they still fail the command.
+  return finish(report);
+}
+
+/** Nodes / connections citing the given files (or files changed since a revision). */
+export function affectedAtlas(manifest, options = {}) {
+  const loaded = load('affected', manifest, options);
+  if (loaded.report) return loaded.report;
+  const { atlas } = loaded;
+  const { report, check } = sourceCommandReport('affected', atlas, options);
+  report.stats = check.stats || {};
+  // Broken references do not hide matches: only usage errors stop the query.
+  report.errors = report.errors.filter((diagnostic) => !diagnostic.code.startsWith('atlas/source-'));
+  if (report.errors.length) return finish(report);
+  const result = affectedReferences(atlas, check, { files: options.files || [], since: options.since || [], cwd: options.cwd });
+  report.warnings.push(...result.diagnostics);
+  Object.assign(report, { files: result.files, unresolved: result.unresolved, skipped: result.skipped, matches: result.matches });
+  report.ok = true;
   return report;
 }

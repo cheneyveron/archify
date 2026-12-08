@@ -172,7 +172,7 @@ test('the Architecture comparison accounts for every schema field', () => {
       groups: {
         semantic: { type: 'frontend', label: 'Customers', sublabel: 'Web', tag: 'Public', brand: 'redis', icon: 'none',
           explanation: 'Starts checkout.', href: 'buyers.html', drilldowns: [{ label: 'Details', href: 'details.html' }], change: 'modified', emphasis: true,
-          body: 'docs/buyers.md', entity: 'buyer' },
+          body: 'docs/buyers.md', entity: 'buyer', status: 'retired', since: '2026-10' },
         evidence: { sources: [{ path: 'src/buyers.js' }] },
         geometry: { row: 1, col: 1, pos: [50, 250], size: [130, 60] },
       },
@@ -183,7 +183,7 @@ test('the Architecture comparison accounts for every schema field', () => {
       groups: {
         topology: { from: 'checkout', to: 'orders' },
         semantic: { label: 'Web request', variant: 'muted', change: 'modified', emphasis: true,
-          explanation: 'Places the order.', body: 'docs/request.md', sources: [{ path: 'src/request.js' }] },
+          explanation: 'Places the order.', body: 'docs/request.md', sources: [{ path: 'src/request.js' }], status: 'planned', since: '2027' },
         geometry: { fromSide: 'right', toSide: 'left', route: 'straight', via: [[180, 260]], labelAt: [190, 260],
           labelDx: 10, labelDy: 10, labelSegment: 0, width: 3 },
       },
@@ -224,7 +224,7 @@ test('the Architecture comparison accounts for every schema field', () => {
     engineering_profile: 'deployment-ownership', legend: { entries: { backend: { visible: false } } }, viewBox: [0, 0, 1200, 800],
   };
   const provenance = { repository: { url: 'https://github.com/example/checkout', revision: 'a'.repeat(40) } };
-  const ignoredMeta = { output: 'renamed.html', views: [] }; // Output path and retired guided views.
+  const ignoredMeta = { output: 'renamed.html', views: [], repo: 'nest' }; // Output path, retired guided views, atlas-only default repo.
   assert.deepEqual([metaPresentation, provenance, ignoredMeta].flatMap(Object.keys).sort(), Object.keys(properties.meta.properties).sort());
   for (const [fields, presentationChanged, provenanceChanged] of [[metaPresentation, true, false], [provenance, false, true], [ignoredMeta, false, false]]) {
     for (const [field, value] of Object.entries(fields)) {

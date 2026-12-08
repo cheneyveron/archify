@@ -75,6 +75,18 @@
         }
       }
     },
+    "repositories": {
+      "description": "Fork (atlas phase 3): the Git repositories that diagram `sources` cite, keyed by id. Declaring it switches the atlas to atlas-managed source checks (working tree by default) and enables `atlas pin` / `atlas affected`. Override a path per run with `--repo <id>=<path>`.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 32,
+      "propertyNames": { "$ref": "common.schema.json#/$defs/atlasRepositoryId" },
+      "additionalProperties": { "$ref": "#/$defs/repository" }
+    },
+    "default_repo": {
+      "description": "Repository id used by sources whose diagram names none (`sources[].repo`, then the diagram's `meta.repo`, then this). Optional when exactly one repository is declared.",
+      "$ref": "common.schema.json#/$defs/atlasRepositoryId"
+    },
     "orphan_ignore": {
       "description": "Markdown files or directories (ending in '/') under the manifest directory that the orphan-document check skips.",
       "type": "array",
@@ -83,6 +95,43 @@
     }
   },
   "$defs": {
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": {
+          "description": "Default local checkout: relative to the manifest directory (may leave it, e.g. ../nest-web) or absolute.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^[^\\u0000-\\u001F]+$"
+        },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "url": {
+          "description": "Remote address, shown in the Viewer. github.com / gitee.com / gitlab.com HTTPS URLs also produce source links when link_template is absent.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "link_template": {
+          "description": "HTTPS URL template for source links. Placeholders: {path} (URL-encoded per segment), {revision} (checked commit), {line}, {end_line} (defaults to line). When a reference has no line, the fragment holding {line}/{end_line} is dropped.",
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 512,
+          "pattern": "^https://[^\\s]+$"
+        },
+        "link_mode": {
+          "description": "local-only disables source links for this repository.",
+          "enum": ["web", "local-only"]
+        },
+        "revision": {
+          "description": "Check references against this commit instead of the working tree (explicit revision mode).",
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{40}$"
+        }
+      }
+    },
     "relativePath": {
       "type": "string",
       "minLength": 1,

@@ -21,7 +21,7 @@ import { prepareDiagramBrandMarks } from './brand-marks.mjs';
 import { collectExplanations, collectPayloads, validateCrossCollectionContracts } from './diagram-semantics.mjs';
 // Fork (atlas phase 1): optional reader documents (see docs/fork/atlas-design.md).
 import { loadReaderDocuments, readerBaseDirectory, validateReaderIdentity } from './atlas/document-bodies.mjs';
-import { injectReaderAddon, needsReaderAddon } from './atlas/reader-addon.mjs';
+import { injectReaderAddon, needsReaderAddon, statusPayload } from './atlas/reader-addon.mjs';
 // Fork (atlas phase 2): set only by `archify atlas build`.
 import { atlasLinkResolver, atlasPagePayload, readAtlasContext } from './atlas/atlas-context.mjs';
 
@@ -93,8 +93,13 @@ export function loadDiagram({
   validateCrossCollectionContracts(diagramType, diagram);
   validateReaderIdentity(diagramType, diagram);
   validateEngineeringProfile(diagramType, diagram);
-  const sourceEvidence = verifyRepositoryEvidence(diagramType, diagram, process.env.ARCHIFY_REPO_ROOT);
   const atlas = readAtlasContext(diagramType);
+  // Fork (atlas phase 3): a manifest with `repositories` checks sources once in
+  // the atlas process (working tree, several repositories) and hands each page
+  // its evidence payload through the context; otherwise the upstream check runs.
+  const sourceEvidence = atlas?.context?.sourceEvidence
+    ? (atlas.context.sourceEvidence[atlas.diagramId] ?? null)
+    : verifyRepositoryEvidence(diagramType, diagram, process.env.ARCHIFY_REPO_ROOT);
   let readerDocuments = loadReaderDocuments(diagramType, diagram, {
     baseDir: readerBaseDirectory(inputPath),
     resolveLink: atlas ? atlasLinkResolver(atlas, diagram) : null,
@@ -269,6 +274,7 @@ export function renderDiagramHtml({ template, diagramType, meta, svg, cards, sou
     documents: readerDocuments,
     locale: meta.locale,
     force: needsReaderAddon(diagramType, diagram, readerDocuments),
+    status: statusPayload(diagramType, diagram),
   });
 }
 

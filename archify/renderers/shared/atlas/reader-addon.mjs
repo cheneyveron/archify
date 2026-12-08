@@ -21,6 +21,8 @@ function assets() {
     js: fs.readFileSync(path.join(assetsDir, 'atlas-reader.js'), 'utf8'),
     atlasCss: fs.readFileSync(path.join(assetsDir, 'atlas-facets.css'), 'utf8'),
     atlasJs: fs.readFileSync(path.join(assetsDir, 'atlas-facets.js'), 'utf8'),
+    statusCss: fs.readFileSync(path.join(assetsDir, 'atlas-status.css'), 'utf8'),
+    statusJs: fs.readFileSync(path.join(assetsDir, 'atlas-status.js'), 'utf8'),
   };
   return cachedAssets;
 }
@@ -58,6 +60,49 @@ const ATLAS_LABELS = {
     indirect: '間接相關', via: '經由', more: '另外 {n} 項', alsoFrom: '同樣從「{label}」可達',
   },
 };
+
+// Fork (atlas phase 3): lifecycle status.
+export const STATUS_DATA_ID = 'archify-atlas-status-data';
+const STATUS_LABELS = {
+  en: { legend: 'Status', retired: 'Retired', planned: 'Planned', live: 'Live', since: 'since {date}', relationship: 'Connection' },
+  'zh-CN': { legend: '状态', retired: '已退役', planned: '计划中', live: '在用', since: '自 {date}', relationship: '连线' },
+  'zh-TW': { legend: '狀態', retired: '已退役', planned: '計畫中', live: '使用中', since: '自 {date}', relationship: '連線' },
+};
+
+/**
+ * Status payload for an architecture diagram, or null when no component or
+ * connection authors `status` / `since` (the page then stays byte-identical).
+ */
+export function statusPayload(diagramType, diagram) {
+  if (diagramType !== 'architecture' || !diagram) return null;
+  const pick = (item) => ({
+    status: ['retired', 'planned'].includes(item.status) ? item.status : 'live',
+    ...(typeof item.since === 'string' ? { since: item.since } : {}),
+  });
+  const authored = (item) => item && (item.status !== undefined || item.since !== undefined);
+  const nodes = {};
+  const relationships = [];
+  const counts = { retired: 0, planned: 0 };
+  for (const component of Array.isArray(diagram.components) ? diagram.components : []) {
+    if (!authored(component) || typeof component.id !== 'string') continue;
+    nodes[component.id] = pick(component);
+    if (counts[nodes[component.id].status] !== undefined) counts[nodes[component.id].status] += 1;
+  }
+  for (const connection of Array.isArray(diagram.connections) ? diagram.connections : []) {
+    if (!authored(connection)) continue;
+    const record = {
+      ...(typeof connection.id === 'string' ? { id: connection.id } : {}),
+      from: connection.from,
+      to: connection.to,
+      ...(!connection.id && connection.label ? { label: connection.label } : {}),
+      ...pick(connection),
+    };
+    relationships.push(record);
+    if (counts[record.status] !== undefined) counts[record.status] += 1;
+  }
+  if (!Object.keys(nodes).length && !relationships.length) return null;
+  return { schemaVersion: 1, nodes, relationships, counts };
+}
 
 function localeKey(locale) {
   const resolved = resolveLocale(locale);
@@ -98,8 +143,28 @@ export function needsReaderAddon(diagramType, diagram, documents) {
  * Returns `html` with the add-on injected, or `html` unchanged when there is
  * nothing to add. `documents` is the payload from loadReaderDocuments().
  */
-export function injectReaderAddon(html, { documents, locale, force = false }) {
-  if (!documents && !force) return html;
+export function injectReaderAddon(html, { documents, locale, force = false, status = null }) {
+  if (!documents && !force && !status) return html;
+  if (!documents && !force) return injectStatusAddon(html, { status, locale });
+  return injectStatusAddon(injectReader(html, { documents, locale }), { status, locale });
+}
+
+function injectStatusAddon(html, { status, locale }) {
+  if (!status) return html;
+  const { statusCss, statusJs } = assets();
+  const headIndex = html.indexOf('</head>');
+  const bodyIndex = html.lastIndexOf('</body>');
+  if (headIndex === -1 || bodyIndex === -1 || bodyIndex < headIndex) throw new Error('atlas status: page is missing </head> or </body>');
+  const style = `  <style id="archify-atlas-status-style">\n${statusCss}  </style>\n`;
+  const script = [
+    `  <script id="${STATUS_DATA_ID}" type="application/json">${serializeScriptJson({ ...status, labels: STATUS_LABELS[localeKey(locale)] })}</script>`,
+    `  <script id="archify-atlas-status-script">\n${statusJs}  </script>`,
+    '',
+  ].join('\n');
+  return html.slice(0, headIndex) + style + html.slice(headIndex, bodyIndex) + script + html.slice(bodyIndex);
+}
+
+function injectReader(html, { documents, locale }) {
   const labels = readerLabels(locale);
   const { atlas = null, ...readerDocuments } = documents || { schemaVersion: 1, nodes: {}, relationships: {} };
   const payload = { ...readerDocuments, labels };
