@@ -307,13 +307,24 @@ index.html（跳转页）、atlas-report.json
 
 - **侧面切换**：页眉标题上方一行：atlas 标题 + 侧面分段按钮（当前高亮，`aria-current`）；当前侧面有多张图时，
   下面一行列出这些图（入口标「入口」，当前图高亮，`aria-current="page"`）。按钮本身是指向入口图的真实链接（无 JS 也能用）。
-- **切侧面保持选中**：当前选中节点的 entity 在目标侧面有 → 聚焦它（如果当前图就属于目标侧面，优先留在当前图）；
-  否则按 `relations` 顺序找第一个在目标侧面画出来的相关 entity → 聚焦它（其余相关项在目标卡片的「其它侧面」里能看到）；
-  否则打开入口图。同侧面的图 chips 也会在目标图画了该 entity 时带上选中。
-  切换处理放在 window capture 阶段，先于上游 Passport 的“外部点击即清除选中”。
+- **切侧面保持选中（最短路径）**：构建时对每个 entity 预先算好到每个侧面的最短路径（`facetRoutes()`，
+  `renderers/shared/atlas/atlas-context.mjs`）。图的顶点是 entity（同一 entity 在多张图里出现仍是一个顶点，
+  "同 entity 跨图"即距离 0），边是清单 `relations`（双向）。BFS 从当前选中节点的 entity 出发，
+  找到目标侧面里**最近的一批** entity；同距离有多个时取第一个——顺序确定：按 BFS 发现顺序，邻接表按清单 relations 顺序。
+  跳数上限 `MAX_FACET_HOPS = 3`，更远的侧面视为不可达，打开入口图。
+  - 距离 0（同一实体）：如果当前图属于目标侧面，优先留在当前图；否则取该实体在侧面顺序里的第一次出现。
+  - 距离 1（直接相关）：行为与之前完全一致（relations 顺序中第一个在目标侧面画出来的相关实体）。
+  - 距离 ≥2（间接）：跳转 URL 为 `<page>#focus=<id>&atlas-via=<起点 entity>`；落地页在卡片顶部显示
+    「同样从「<起点>」可达」分组，列出同距离的其余候选（各带路径说明）。上游 `#focus` 解析忽略多出的参数。
+  - 例：设计「消息历史」(cap-history) → 部署：cap-history ←realizes— message-store —runs_on→ pg-primary（2 跳），
+    同距离的还有经由 chat-service 的 chat-pod；示例清单把 `message-store → cap-history` 写在前面，所以落在 pg-primary。
+  同侧面的图 chips 也会在目标图画了该 entity 时带上选中。切换处理放在 window capture 阶段，先于上游 Passport 的“外部点击即清除选中”。
 - **Passport「其它侧面」区块**（插在上游「子图」区块之后）：标题旁显示 entity id；「同一实体」列出别的图里的同 entity 节点；
   然后按 `relation_kinds` 顺序、先正向（`label`）后反向（`inverse_label`）分组列出相关实体的每一次出现。
   每项是链接：同页 → 直接聚焦；别页 → `<page>#focus=<id>`。钉住连线时不显示该区块。复用上游 `semantic-passport-drilldown*` 样式。
+  之后是**间接相关**：只针对直接项到不了的侧面（最短距离 ≥2），按侧面分组（「部署 · 间接相关」），
+  列出最近一批候选，每项副标题写路径（「经由 PostgreSQL · 部署于」；多个中间实体用 → 连接，反向边用 inverse_label）。
+  每组超过 3 项时其余折叠进 `<details>`（「另外 N 项」）。
 - **跳转**：一律用上游 `#focus=<id>` 深链（目标页加载即选中并对准镜头），保留 `theme`/`embed`/`present`；不加 `?from=`
   （横向跳转不是父子关系；浏览器后退照常可用；下钻仍由上游 `?from=` 负责）。
 - 深浅色与 preset 跟随模板变量；`data-embed="true"` 时隐藏切换控件；打印隐藏。
@@ -321,9 +332,10 @@ index.html（跳转页）、atlas-report.json
   底部区块会被裁掉，这里只在 atlas 页面放开，不影响普通页面）。375px 实测 `scrollWidth == 375`。
 - canonical 导出：atlas 数据在 SVG 外的 `#archify-atlas-data` JSON 块，切换控件和卡片区块都是 SVG 外的 DOM，导出只克隆 SVG（测试断言）。
 - 运行时数据契约 `#archify-atlas-data`：
-  `{ schemaVersion: 1, title, current, facets: [{id, label, description?, entry, diagrams}], diagrams: { <id>: { href, title, facet, nodes: { <nodeId>: { label, entity } } } }, kinds: [{id, label, inverse}], relations: [{from, to, kind, note?}], labels }`。
+  `{ schemaVersion: 1, title, current, facets: [{id, label, description?, entry, diagrams}], diagrams: { <id>: { href, title, facet, nodes: { <nodeId>: { label, entity } } } }, kinds: [{id, label, inverse}], relations: [{from, to, kind, note?}], routes: { <entity>: { <facetId>: { distance, candidates: [{ entity, places: [{diagram, node}], path: [{entity, kind, direction}] }] } } }, maxHops, labels }`。
+  `routes` 覆盖所有 entity（落地页要用起点 entity 的路由），体积约为 entity 数 × 侧面数 × 同距离候选数。
   只含带 entity 的节点。阶段一的 `#archify-atlas-reader-data` 契约不变（仍是 `schemaVersion: 1`，atlas 数据不混进去）。
-- 暴露 `Archify.atlas`：`current()`、`facet()`、`facetTarget(facetId)`、`entityOf(nodeId)`、`occurrences(entity)`、`go(diagramId, nodeId)`。
+- 暴露 `Archify.atlas`：`current()`、`facet()`、`facetTarget(facetId)`、`route(entity, facetId)`、`entityOf(nodeId)`、`occurrences(entity)`、`go(diagramId, nodeId)`。
 
 ## 13. 新增 / 改动文件（阶段二）
 
@@ -355,7 +367,9 @@ atlas 脚本额外依赖的上游接口：`Archify.focus.active()/relationship()
 - 只支持 architecture 图进 atlas；其它图类型没有 `entity`。
 - 页面 UI 文案只内置 en / zh-CN / zh-TW。
 - 相关实体在多个图里出现时，卡片里每次出现各列一项，实体多时列表会长（已限高滚动）。
-- 切侧面「相关实体」只取 relations 顺序里的第一个，没有更聪明的排序；读者可以在目标卡片里看到其余。
+- 切侧面在同距离候选中只按 relations 顺序取第一个，没有按语义加权；其余候选在落地卡片里可见（间接时）或在目标卡片的直接关系里可见（1 跳时）。
+  作者可以通过调整清单里 relations 的顺序决定首选。跳数上限固定为 3，不可配置。
+- 间接项只在「直接项到不了的侧面」显示；一个侧面既有直接项又有更远的项时，更远的不列出。
 - build 顺序执行各图的 finalize；图多时耗时线性增长（约 3 秒/图）。没有增量构建、不清理旧页面。
 - 阶段一遗留的「回执不绑定 md」同样适用于 atlas：md 改了旧回执不会失效；atlas build 每次都重新 finalize，所以 atlas 产物本身总是最新的。
   另外 delivery 回执也不绑定 atlas 上下文（别的图改了 entity/relations 不会让这张图的回执失效）。

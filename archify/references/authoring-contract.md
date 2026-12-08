@@ -753,6 +753,14 @@ build (a standalone render shows them as inert text):
 - `[text](#entity:<entity>)` opens the entity: on the current page if drawn here,
   otherwise its first occurrence in facet order.
 
+Switching facets in the Viewer keeps the selection along the shortest route:
+same entity first, then entities reached through `relations` (both directions,
+up to three hops, so design → implementation → deployment works in one click).
+Among equally near candidates the first in breadth-first order wins, with
+neighbours in manifest `relations` order — list the preferred relation first.
+The Passport lists indirect targets for facets no direct relation reaches,
+with the path ("via PostgreSQL · runs on").
+
 `archify atlas validate <manifest>` checks the manifest, renders every diagram
 with the atlas context and prints an integrity report; `archify atlas build
 <manifest> --out-dir <dir>` runs `finalize` per diagram and writes one page per
