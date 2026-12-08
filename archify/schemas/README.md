@@ -18,6 +18,7 @@ against one of the schemas in this folder before any layout work happens.
 | `timeline.schema.json` | `diagram_type: "timeline"` | `events` (`lanes` optional) |
 | `waterfall.schema.json` | `diagram_type: "waterfall"` | `spans` (each with optional `parent`) |
 | `common.schema.json` | shared `$defs` only (no top-level document) | — |
+| `atlas.schema.json` | fork: `kind: "atlas"` manifest ([atlas-design](../../docs/fork/atlas-design.md)) | `facets`, `relation_kinds`, `relations` |
 
 Every diagram schema requires `schema_version`, `diagram_type`, and
 `meta.title`. Timeline and Waterfall also require `meta.evidence`. Each mode's
@@ -227,7 +228,8 @@ All ten modes support opt-in, revision-pinned repository evidence.
 authoring contract); a node may carry one to three `sources` with repo-relative POSIX paths, optional line
 ranges, and optional labels. (Fork: Architecture components and connections accept up to eight
 `sources` through `sourceReferencesWide`; verified connection sources are keyed by connection id
-under `relationships`. See [atlas-design](../../docs/fork/atlas-design.md).) Sources are authored on the mode's own node
+under `relationships`. Architecture components also accept a fork-only `entity`, the global
+identity used by atlas manifests. See [atlas-design](../../docs/fork/atlas-design.md).) Sources are authored on the mode's own node
 collection — Architecture `components`, Workflow and Data Flow `nodes`,
 Sequence `participants`, Lifecycle `states`, ERD `entities`, Class `types`,
 Tree `nodes`, Timeline `events`, and Waterfall `spans` — and the verified

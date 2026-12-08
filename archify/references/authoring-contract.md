@@ -713,6 +713,58 @@ An in-diagram link to an id that does not exist fails with
 `reader-docs/unknown-link-target`. Documents without these fields render
 byte-for-byte as before.
 
+## Atlas manifests (fork)
+
+Fork-only (cheneyveron/archify). An atlas groups Architecture diagrams into
+ordered **facets** (for example design, implementation, deployment; the names
+and number come from the manifest) and links the same thing across diagrams.
+Full contract: [atlas-design](../../docs/fork/atlas-design.md#atlas-阶段二侧面与跨图身份).
+
+- A component may set `entity` (`^[A-Za-z][A-Za-z0-9_.-]*$`, max 120): a global
+  identity. Components with the same `entity` in different diagrams are the same
+  thing; an entity appears at most once per diagram. Components without it stay
+  out of cross-diagram features. Outside an atlas, `entity` changes nothing.
+- The manifest (`*.atlas.json`, `schemas/atlas.schema.json`) declares `meta`
+  (`title`, optional `subtitle`, `locale`, `out_dir`), `facets` (`id`, `label`,
+  `entry`, optional `diagrams` of the same facet, paths relative to the manifest
+  and inside its directory tree), `relation_kinds` (`id`, `label`,
+  `inverse_label`) and `relations` (`from` / `to` entity, `kind`, optional `note`).
+- Each diagram's page name and atlas id is the file name of its `meta.output`
+  (`impl-services.html` → `impl-services`); keep drill-down `href`s pointing at
+  those names. Only the first facet's entry may be `index.html`.
+
+```json
+{
+  "schema_version": 1, "kind": "atlas",
+  "meta": { "title": "Support chat" },
+  "facets": [
+    { "id": "design", "label": "Design", "entry": "design/capabilities.architecture.json" },
+    { "id": "impl", "label": "Implementation", "entry": "impl/services.architecture.json" }
+  ],
+  "relation_kinds": [{ "id": "realizes", "label": "realizes", "inverse_label": "realized by" }],
+  "relations": [{ "from": "chat-service", "to": "cap-conversation", "kind": "realizes" }]
+}
+```
+
+Body links gain two cross-diagram forms, resolved and checked only by an atlas
+build (a standalone render shows them as inert text):
+
+- `[text](#node:<diagram-id>/<component-id>)` opens that diagram with the node selected.
+- `[text](#entity:<entity>)` opens the entity: on the current page if drawn here,
+  otherwise its first occurrence in facet order.
+
+`archify atlas validate <manifest>` checks the manifest, renders every diagram
+with the atlas context and prints an integrity report; `archify atlas build
+<manifest> --out-dir <dir>` runs `finalize` per diagram and writes one page per
+diagram, `index.html` and `atlas-report.json`. Errors: invalid manifest,
+`atlas/diagram-missing`, `atlas/duplicate-entity`, `atlas/unknown-entity`,
+`atlas/unknown-relation-kind`, `atlas/output-collision`,
+`reader-docs/unknown-link-target`. Warnings (fail only with `--strict`):
+`atlas/orphan-document` (a Markdown file under the manifest directory that no
+`body` references; skip files or `dir/` prefixes with `orphan_ignore`),
+`atlas/isolated-entity`, `atlas/drilldown-outside-atlas`. Nodes with neither
+`body` nor `explanation` are counted as `info`.
+
 ## Hand-placed fallback
 
 Use only when no renderer can run. Start from `assets/template.html`, keep semantic CSS classes, preserve the inline SVG/accessibility structure, and run the delivery visual checklist. Never introduce inline literal colors that break dark/light parity.
