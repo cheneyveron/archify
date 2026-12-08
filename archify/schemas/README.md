@@ -225,7 +225,9 @@ All ten modes support opt-in, revision-pinned repository evidence.
 `meta.repository` names the repository URL and full commit SHA, with optional
 `provider` (`github`, `gitee`, or `gitlab`) and `link_mode` (`web` or `local-only`; see the
 authoring contract); a node may carry one to three `sources` with repo-relative POSIX paths, optional line
-ranges, and optional labels. Sources are authored on the mode's own node
+ranges, and optional labels. (Fork: Architecture components and connections accept up to eight
+`sources` through `sourceReferencesWide`; verified connection sources are keyed by connection id
+under `relationships`. See [atlas-design](../../docs/fork/atlas-design.md).) Sources are authored on the mode's own node
 collection — Architecture `components`, Workflow and Data Flow `nodes`,
 Sequence `participants`, Lifecycle `states`, ERD `entities`, Class `types`,
 Tree `nodes`, Timeline `events`, and Waterfall `spans` — and the verified

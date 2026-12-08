@@ -13,6 +13,7 @@ Read this only when the user asks for a reader-facing capability. Ordinary gener
 - Semantic Radar mirrors the visible viewport and authored graph without becoming a second source of truth.
 - Direct Relationship Pin makes a unique compiled relationship operable while preserving the authored line and stable relationship identity. It must fail closed on conflicting source/target/label/ID metadata.
 - Route Probe resolves exactly two endpoints over authored directed relationships. It never infers a route from geometry.
+- Reader documents (fork): when an Architecture component or connection authors `body`, the Passport shows **Read full text**, which opens a reading drawer with the build-time rendered Markdown. A pinned relationship also shows its `explanation` and verified `sources`. Escape or the close button closes the drawer; `#node:<id>` / `#relation:<id>` links focus that node or pin that relationship. The drawer and its data never enter canonical export. See [Authoring contract](authoring-contract.md#reader-documents-fork).
 
 ## Embedded reading addresses
 

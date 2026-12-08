@@ -649,6 +649,70 @@ Gitea/Forgejo/Bitbucket web links are not implemented in this version;
 use local-only until a tested link provider is available. Unknown web providers
 fail with a diagnostic rather than emitting a guessed link.
 
+## Reader documents (fork)
+
+> Fork-specific contract (cheneyveron/archify `atlas`); upstream Archify does
+> not accept these fields. Design notes: `docs/fork/atlas-design.md`.
+
+Architecture diagrams can carry long-form documentation next to the topology.
+Keep the diagram as the skeleton and put interface tables, runbooks and
+decision records in small Markdown files, one per component or connection.
+
+| Field | Where | Contract |
+| --- | --- | --- |
+| `body` | `components[]`, `connections[]` | A Markdown path, or an array (max 12) of `{ "title"?, "path" }` sections read in order. |
+| `explanation` | `connections[]` | Plain text, 1–1200 characters, same as the component field. |
+| `sources` | `components[]`, `connections[]` | The shared source-reference shape, up to **8** entries (other modes keep 3). Connection sources need `meta.repository` and `--repo-root` and are verified exactly like component sources. |
+
+A connection that authors `body`, `explanation` or `sources` must also author
+a unique `id` (`reader-docs/missing-id`); the Viewer resolves its documents by
+that id.
+
+Body paths are POSIX paths relative to the diagram JSON: forward slashes, no
+absolute or drive prefixes, no `.`/`..` segments, ending in `.md` or
+`.markdown`, at most 512 KiB per file and 8 MiB per diagram, UTF-8. The file
+must exist and must physically stay inside the JSON's directory tree, symbolic
+links included. Failures use stable codes: `reader-docs/body-file-missing`,
+`reader-docs/body-path-escape`, `reader-docs/body-path-invalid`,
+`reader-docs/body-not-file`, `reader-docs/body-too-large`,
+`reader-docs/body-encoding`. `validate`, `deliver`, `finalize` and `preview`
+resolve paths against the original JSON even though they render a staged
+snapshot.
+
+```json
+{
+  "components": [
+    { "id": "chat", "type": "backend", "label": "Chat Service",
+      "body": [{ "title": "Interface", "path": "docs/chat.md" }, { "title": "Runbook", "path": "docs/chat-runbook.md" }] }
+  ],
+  "connections": [
+    { "id": "gateway-chat", "from": "gateway", "to": "chat", "label": "gRPC",
+      "explanation": "Unary calls for history, streaming for live delivery.",
+      "body": "docs/gateway-chat.md" }
+  ]
+}
+```
+
+Markdown is rendered to escaped HTML at build time; the page stays
+self-contained and offline. Supported: `#`–`######` headings, paragraphs,
+nested `-`/`*`/`+` and numbered lists, task markers, GFM tables with
+alignment, fenced code blocks (monospace, horizontally scrollable), block
+quotes, `---` rules, inline code, `**strong**`, `*emphasis*`, `~~strike~~`,
+links and `<https://…>` autolinks. Raw HTML is always shown as text; images
+show their alt text and never load.
+
+Links:
+
+- `[text](https://…)` / `http://…` open in a new tab.
+- `[text](#node:<component-id>)` focuses that component in the same diagram.
+- `[text](#relation:<connection-id>)` pins that connection and opens its card.
+- Every other destination (relative files, page anchors, `mailto:`,
+  `javascript:`, `data:`) renders as inert text, never as a link.
+
+An in-diagram link to an id that does not exist fails with
+`reader-docs/unknown-link-target`. Documents without these fields render
+byte-for-byte as before.
+
 ## Hand-placed fallback
 
 Use only when no renderer can run. Start from `assets/template.html`, keep semantic CSS classes, preserve the inline SVG/accessibility structure, and run the delivery visual checklist. Never introduce inline literal colors that break dark/light parity.
